@@ -185,7 +185,13 @@ export default async function EventDetailPage({
             </h2>
           </EventReveal>
 
-          <EventStagger className="mt-12 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+          <EventStagger
+            className={`mt-12 grid gap-5 md:grid-cols-2 ${
+              event.sessions.length === 4
+                ? "lg:grid-cols-2"
+                : "lg:grid-cols-3"
+            }`}
+          >
             {event.sessions.map((session, index) => (
               <EventStaggerItem key={session.title}>
                 <article className="h-full rounded-3xl border border-forest-900/10 bg-ivory-50 p-7 transition-all duration-300 hover:-translate-y-1 hover:border-gold-600/30 hover:shadow-[0_18px_50px_rgba(10,23,18,0.07)] motion-reduce:transform-none">
@@ -255,7 +261,7 @@ export default async function EventDetailPage({
                   ["Date", event.date],
                   ["Location", event.location],
                   ["Format", event.format],
-                  ["Focus", event.category],
+                  ["Focus", event.focus || event.category],
                 ].map(([label, value]) => (
                   <div
                     key={label}

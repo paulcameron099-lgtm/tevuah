@@ -11,6 +11,7 @@ export type TevuahEvent = {
   location: string;
   format: string;
   category: string;
+  focus?: string;
   eyebrow: string;
   image: string;
   summary: string;
@@ -349,6 +350,98 @@ export const events: TevuahEvent[] = [
     disclosure:
       "Fine wine is not a guaranteed source of returns. Valuations may be uncertain, sales may take time, and realised proceeds may be reduced by storage, insurance, transaction costs and market conditions. Past market performance does not guarantee future results.",
   },
+
+  {
+    slug: "the-collectors-table",
+
+    title:
+      "The Collector's Table: An Exploration of Exceptional Wine",
+
+    date: "10 December 2026",
+
+    dateISO: "2026-12-10",
+
+    location: "Sonoma County, California, USA",
+
+    format: "Fine wine masterclass and tasting",
+
+    category: "Fine wine",
+
+    focus: "Fine wine",
+
+    eyebrow: "Fine Wine · Masterclass and Tasting",
+
+    image: "/images/wine/the-collectors-table.jpeg",
+
+    summary:
+      "Discover the qualities that distinguish exceptional fine wines through a curated tasting and specialist discussion. Explore the influence of vintage, producer reputation, provenance, rarity and market demand, while gaining a deeper understanding of what makes certain wines sought after by collectors around the world.",
+
+    highlights: [
+      ["Discover", "Exceptional wines and vintage character"],
+      ["Examine", "Provenance and collectibility"],
+      ["Understand", "Rarity and market demand"],
+    ],
+
+    aboutHeading:
+      "What distinguishes a wine worth collecting?",
+
+    about: [
+      "Fine wine represents a combination of craftsmanship, heritage, regional identity and time. Beyond its character in the glass, certain wines acquire a reputation that extends across generations, supported by their origin, producer, vintage and scarcity.",
+
+      "Understanding what makes a wine collectible requires consideration of more than quality alone. Provenance, storage conditions, documented ownership and international demand all contribute to how individual wines are evaluated.",
+
+      "The Collector's Table brings these considerations together through a guided tasting and discussion, exploring the characteristics that shape the reputation and collectibility of exceptional wines.",
+
+      "Participants will gain a broader perspective on the fine wine market, the considerations behind collecting and the importance of informed evaluation.",
+    ],
+
+    sessionHeading:
+      "Understanding the qualities behind collectibility.",
+
+    sessions: [
+      {
+        title: "Exceptional wines and vintage character",
+        description:
+          "Explore how climate, growing conditions, harvest decisions and winemaking techniques influence the character and quality of individual vintages.",
+      },
+      {
+        title: "Producer reputation and heritage",
+        description:
+          "Examine how established producers, winemaking traditions, consistency and critical recognition contribute to the standing of wines among collectors.",
+      },
+      {
+        title: "Provenance and authenticity",
+        description:
+          "Understand the importance of documented ownership history, authenticity, appropriate storage and continuity of custody when evaluating collectible wines.",
+      },
+      {
+        title: "Rarity and market demand",
+        description:
+          "Consider how production volumes, scarcity, collector preferences and international market activity influence the desirability and perceived value of fine wines.",
+      },
+    ],
+
+    experienceHeading:
+      "A considered approach to fine wine.",
+
+    experience: [
+      "The Collector's Table combines a guided tasting of selected wines with specialist commentary and discussion. Each selection provides an opportunity to examine the relationship between wine character, origin, craftsmanship and reputation.",
+
+      "The experience extends beyond appreciation, introducing the practical considerations that inform collecting, including provenance, storage, authenticity and the factors influencing demand in the international fine wine market.",
+    ],
+
+    registrationHeading:
+      "Take your place at the table.",
+
+    registrationText:
+      "Register your interest to enquire about participation and receive further information regarding the event. Registration of interest does not guarantee a place; participation remains subject to availability and confirmation.",
+
+    disclosureHeading: "An informed perspective",
+
+    disclosure:
+      "Fine wine is a specialist asset class involving risks related to valuation, liquidity, storage, authenticity and market demand.",
+  },
+
 ];
 
 export function getEvent(

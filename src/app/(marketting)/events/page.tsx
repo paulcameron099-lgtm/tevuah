@@ -304,7 +304,7 @@ export default function EventsPage() {
                         <div className="absolute left-6 top-6">
                           <span className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-forest-950/65 px-4 py-2 text-xs font-semibold text-white backdrop-blur-md">
                             <Icon className="size-4 text-gold-400" />
-                            {event.category}
+                            {event.focus || event.category}
                           </span>
                         </div>
                       </div>
