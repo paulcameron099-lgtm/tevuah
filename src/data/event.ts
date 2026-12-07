@@ -357,9 +357,9 @@ export const events: TevuahEvent[] = [
     title:
       "The Collector's Table: An Exploration of Exceptional Wine",
 
-    date: "10 December 2026",
+    date: "15 December 2026",
 
-    dateISO: "2026-12-10",
+    dateISO: "2026-12-15",
 
     location: "Sonoma County, California, USA",
 
