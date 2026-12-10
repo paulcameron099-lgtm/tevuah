@@ -12,6 +12,9 @@ import {
   getEmployeeOnboardingFeatures,
 } from "@/src/lib/employee/onboarding-features";
 
+import EmployeeOnboardingAccess from
+  "@/src/components/employee/employee-onboarding-access";
+
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
@@ -27,7 +30,19 @@ export const metadata: Metadata = {
   referrer: "no-referrer",
 };
 
-export default async function EmployeeOnboardingPage() {
+export default async function EmployeeOnboardingPage({
+  searchParams,
+}: {
+  searchParams: Promise<{
+    token?: string | string[];
+  }>;
+}) {
+  const params = await searchParams;
+
+  const invitationToken =
+    typeof params.token === "string"
+      ? params.token
+      : "";
   const features =
     getEmployeeOnboardingFeatures();
 
@@ -169,6 +184,11 @@ export default async function EmployeeOnboardingPage() {
             </div>
 
           </div>
+                  ) : features.invitationAccessEnabled && invitationToken ? (
+
+          <EmployeeOnboardingAccess
+            token={invitationToken}
+          />
 
         ) : (
 
