@@ -169,17 +169,18 @@ export default async function EmployeeOnboardingPage({
             <div className="rounded-2xl border border-[#b49a61]/20 bg-white p-6 shadow-sm sm:p-10">
 
               <EmployeeOnboardingForm
-                employee={{
-                  firstName: employee.firstName,
-                  lastName: employee.lastName,
-                  email: employee.email,
-                  positionTitle: employee.positionTitle,
-                }}
-                submissionEnabled={
-                  features.invitationAccessEnabled &&
-                  features.submissionEnabled
-                }
-              />
+              employee={{
+                firstName: employee.firstName,
+                lastName: employee.lastName,
+                email: employee.email,
+                positionTitle: employee.positionTitle,
+              }}
+              submissionEnabled={
+                features.invitationAccessEnabled &&
+                features.submissionEnabled
+              }
+              photographStatus={access.onboarding.photographStatus}
+            />
 
             </div>
 

@@ -12,6 +12,7 @@ import PayrollPreferenceFields, {
 } from "./payroll-preference-fields";
 
 import CompanyPhotographStatus from "./company-photograph-status";
+import type { PhotographStatus } from "./company-photograph-status";
 
 /* =====================================================
    TYPES
@@ -28,6 +29,7 @@ type EmployeeOnboardingFormProps = {
   };
 
   submissionEnabled?: boolean;
+    photographStatus?: PhotographStatus;
 };
 
 /* =====================================================
@@ -44,7 +46,13 @@ const INPUT_CLASS =
 export default function EmployeeOnboardingForm({
   employee,
   submissionEnabled = false,
+  photographStatus = "pending",
 }: EmployeeOnboardingFormProps) {
+  const [employeeTelephone, setEmployeeTelephone] =
+  useState(employee.telephone ?? "");
+
+const [employeeCountry, setEmployeeCountry] =
+  useState(employee.country ?? "");
   const [payrollPreference, setPayrollPreference] =
     useState<PayrollPreference | "">("");
 
@@ -74,14 +82,15 @@ export default function EmployeeOnboardingForm({
      FORM COMPLETION STATUS
   ===================================================== */
 
-  const isFormComplete =
-    Boolean(payrollPreference) &&
-    Boolean(emergencyContact.fullName.trim()) &&
-    Boolean(emergencyContact.relationship.trim()) &&
-    Boolean(emergencyContact.phone.trim()) &&
-    confirmed &&
-    privacyAcknowledged;
-
+const isFormComplete =
+  Boolean(employeeTelephone.trim()) &&
+  Boolean(employeeCountry.trim()) &&
+  Boolean(payrollPreference) &&
+  Boolean(emergencyContact.fullName.trim()) &&
+  Boolean(emergencyContact.relationship.trim()) &&
+  Boolean(emergencyContact.phone.trim()) &&
+  confirmed &&
+  privacyAcknowledged;
   /* =====================================================
      HANDLE FORM SUBMISSION
   ===================================================== */
@@ -137,6 +146,17 @@ export default function EmployeeOnboardingForm({
 
       return;
     }
+    /* EMPLOYEE CONTACT INFORMATION VALIDATION */
+
+if (!employeeTelephone.trim()) {
+  setError("Please enter your telephone number.");
+  return;
+}
+
+if (!employeeCountry.trim()) {
+  setError("Please enter your country.");
+  return;
+}
 
     try {
       setSubmitting(true);
@@ -153,6 +173,8 @@ export default function EmployeeOnboardingForm({
           },
 
           body: JSON.stringify({
+            employeeTelephone: employeeTelephone.trim(),
+           employeeCountry: employeeCountry.trim(),
             payrollPreference,
 
             emergencyContact: {
@@ -375,16 +397,43 @@ export default function EmployeeOnboardingForm({
               value={employee.email}
             />
           </div>
+<label className="block">
+  <span className="mb-2 block text-sm font-medium text-[#153c30]">
+    Telephone Number
+  </span>
 
-          <ReadOnlyField
-            label="Telephone Number"
-            value={employee.telephone || "Not provided"}
-          />
+  <input
+    type="tel"
+    value={employeeTelephone}
+    onChange={(event) =>
+      setEmployeeTelephone(event.target.value)
+    }
+    placeholder="Enter your telephone number"
+    autoComplete="tel"
+    disabled={submitting}
+    required
+    className={INPUT_CLASS}
+  />
+</label>
 
-          <ReadOnlyField
-            label="Country"
-            value={employee.country || "Not provided"}
-          />
+<label className="block">
+  <span className="mb-2 block text-sm font-medium text-[#153c30]">
+    Country
+  </span>
+
+  <input
+    type="text"
+    value={employeeCountry}
+    onChange={(event) =>
+      setEmployeeCountry(event.target.value)
+    }
+    placeholder="Enter your country"
+    autoComplete="country-name"
+    disabled={submitting}
+    required
+    className={INPUT_CLASS}
+  />
+</label>
 
           <div className="sm:col-span-2">
             <ReadOnlyField
@@ -416,7 +465,7 @@ export default function EmployeeOnboardingForm({
           description="Employee photograph for company identification purposes."
         />
 
-        <CompanyPhotographStatus />
+        <CompanyPhotographStatus status={photographStatus} />
       </section>
 
       {/* =================================================

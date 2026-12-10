@@ -100,22 +100,27 @@ export async function GET() {
     return onboardingSuccess(
       "Employee onboarding information retrieved.",
       {
-        employee: {
-          firstName: applicant.first_name,
-          lastName: applicant.last_name,
-          email: applicant.email,
-          positionTitle: applicant.position_title,
-        },
+       employee: {
+        firstName: applicant.first_name,
+        lastName: applicant.last_name,
+        email: applicant.email,
+        positionTitle: applicant.position_title,
+        telephone: onboarding.employee_telephone ?? "",
+        country: onboarding.employee_country ?? "",
+      },
 
-        onboarding: {
-          status: onboarding.onboarding_status,
+            onboarding: {
+      status: onboarding.onboarding_status,
 
-          payrollPreference:
-            onboarding.payroll_preference,
+      payrollPreference:
+        onboarding.payroll_preference,
 
-          identityVerificationStatus:
-            onboarding.identity_verification_status,
-        },
+      identityVerificationStatus:
+        onboarding.identity_verification_status,
+
+      photographStatus:
+        onboarding.photograph_status ?? "pending",
+    },
 
         features,
       },
@@ -226,11 +231,17 @@ export async function POST(request: Request) {
         p_emergency_contact_alternative_phone:
           submission.emergencyContact.alternativePhone,
 
-        p_emergency_contact_email:
-          submission.emergencyContact.email,
+              p_emergency_contact_email:
+        submission.emergencyContact.email,
 
-        p_confirmed:
-          submission.confirmed,
+      p_employee_telephone:
+        submission.employeeTelephone,
+
+      p_employee_country:
+        submission.employeeCountry,
+
+      p_confirmed:
+        submission.confirmed,
 
         p_privacy_acknowledged:
           submission.privacyAcknowledged,
@@ -296,6 +307,17 @@ export async function POST(request: Request) {
             "Please complete the employee declarations.",
             400,
           );
+          case "invalid_employee_telephone":
+            return onboardingError(
+              "Please provide a valid telephone number.",
+              400,
+            );
+
+          case "invalid_employee_country":
+            return onboardingError(
+              "Please provide your country.",
+              400,
+            );
 
         default:
           return onboardingError(

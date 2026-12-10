@@ -51,6 +51,15 @@ export type StaffOnboarding = {
   invitation_expires_at: string | null;
   invitation_sent_at: string | null;
   invitation_used_at: string | null;
+  employee_telephone: string | null;
+  employee_country: string | null;
+   photograph_storage_path: string | null;
+  photograph_status:
+    | "pending"
+    | "submitted"
+    | "approved"
+    | "rejected"
+    | null;
 
   payroll_preference: PayrollPreference | null;
   payroll_setup_reference: string | null;
@@ -58,7 +67,7 @@ export type StaffOnboarding = {
   identity_verification_reference: string | null;
   identity_verification_status: IdentityVerificationStatus;
 
-  photograph_storage_path: string | null;
+  // photograph_storage_path: string | null;
 
   onboarding_status: OnboardingStatus;
   submitted_at: string | null;

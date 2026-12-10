@@ -20,6 +20,8 @@ export type ValidatedEmergencyContact = {
 };
 
 export type ValidatedOnboardingSubmission = {
+   employeeTelephone: string;
+  employeeCountry: string;
   payrollPreference: PayrollPreference;
   emergencyContact: ValidatedEmergencyContact;
   confirmed: true;
@@ -276,11 +278,28 @@ export function validateEmployeeOnboardingSubmission(
   }
 
   validateAllowedFields(value, [
+    "employeeTelephone",
+    "employeeCountry",
     "payrollPreference",
     "emergencyContact",
     "confirmed",
     "privacyAcknowledged",
   ]);
+
+    const employeeTelephone = validatePhone(
+    requiredText(
+      value.employeeTelephone,
+      "Telephone number",
+      40,
+    ),
+    "Telephone number",
+  );
+
+  const employeeCountry = requiredText(
+    value.employeeCountry,
+    "Country",
+    100,
+  );
 
   const payrollPreference = value.payrollPreference;
 
@@ -313,6 +332,8 @@ export function validateEmployeeOnboardingSubmission(
   }
 
   return {
+    employeeTelephone,
+    employeeCountry,
     payrollPreference:
       payrollPreference as PayrollPreference,
 

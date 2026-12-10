@@ -1,3 +1,4 @@
+
 import "server-only";
 
 export function getEmployeeOnboardingFeatures() {
@@ -8,7 +9,8 @@ export function getEmployeeOnboardingFeatures() {
     submissionEnabled:
       process.env.EMPLOYEE_ONBOARDING_ENABLED === "true",
 
-    photographUploadEnabled: false,
+    photographUploadEnabled:
+      process.env.EMPLOYEE_ONBOARDING_PHOTOGRAPH_ENABLED === "true",
 
     payrollProcessingEnabled: false,
 

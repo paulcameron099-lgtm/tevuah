@@ -1,8 +1,13 @@
+
 import "server-only";
 
 import {
   authorizeEmployeeOnboarding,
 } from "@/src/lib/employee/onboarding-authorization";
+
+import type {
+  PhotographStatus,
+} from "@/src/components/employee/company-photograph-status";
 
 export type EmployeeOnboardingAccess =
   | {
@@ -25,6 +30,7 @@ export type EmployeeOnboardingAccess =
         status: string;
         payrollPreference: string | null;
         identityVerificationStatus: string;
+        photographStatus: PhotographStatus;
       };
     };
 
@@ -45,6 +51,15 @@ export async function getEmployeeOnboardingAccess():
 
   const { applicant, onboarding } = record;
 
+  const photographStatus: PhotographStatus =
+    onboarding.photograph_status === "submitted"
+      ? "submitted"
+      : onboarding.photograph_status === "approved"
+        ? "approved"
+        : onboarding.photograph_status === "rejected"
+          ? "rejected"
+          : "pending";
+
   return {
     authorized: true,
 
@@ -62,6 +77,7 @@ export async function getEmployeeOnboardingAccess():
       payrollPreference: onboarding.payroll_preference,
       identityVerificationStatus:
         onboarding.identity_verification_status,
+      photographStatus,
     },
   };
 }

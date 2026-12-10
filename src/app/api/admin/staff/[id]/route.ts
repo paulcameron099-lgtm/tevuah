@@ -480,12 +480,14 @@ export async function POST(
         );
       }
 
-      if (
-        existingOnboarding &&
-        !["not_started", "invitation_sent"].includes(
-          existingOnboarding.onboarding_status,
-        )
-      ) {
+     if (
+  existingOnboarding &&
+  ![
+    "not_started",
+    "invitation_sent",
+    "in_progress",
+  ].includes(existingOnboarding.onboarding_status)
+) {
         return NextResponse.json(
           {
             error:
@@ -566,6 +568,7 @@ export async function POST(
         .in("onboarding_status", [
           "not_started",
           "invitation_sent",
+          "in_progress",
         ])
         .is("submitted_at", null)
         .is("invitation_used_at", null)
@@ -588,23 +591,29 @@ export async function POST(
       }
 
       onboardingIdForInvitation = onboardingId;
-
-      const appUrl = process.env.APP_URL;
+const appUrl = process.env.APP_URL?.trim();
 
 if (!appUrl) {
-  throw new Error(
-    "APP_URL is not configured. Cannot generate employee invitation.",
-  );
+  throw new Error("APP_URL is not configured.");
 }
 
 const productionUrl = new URL(appUrl);
 
 if (
-  productionUrl.protocol !== "https:" ||
-  productionUrl.hostname !== "tevuahreserve.com"
+  process.env.NODE_ENV === "production" &&
+  productionUrl.origin !== "https://tevuahreserve.com"
 ) {
   throw new Error(
     "APP_URL must be https://tevuahreserve.com in production.",
+  );
+}
+
+if (
+  process.env.NODE_ENV !== "production" &&
+  productionUrl.hostname !== "localhost"
+) {
+  throw new Error(
+    "APP_URL must point to localhost during local development.",
   );
 }
 
@@ -662,7 +671,6 @@ ${onboardingUrl}
 
 For your security, this invitation is temporary and will expire. After opening the link, you will be asked to verify your email address with a one-time code.
 
-Please do not reply to this email with personal or financial information. The onboarding form only requests the limited information described on the secure form.
 
 Kind regards,
 Human Resources
@@ -694,9 +702,46 @@ Tevuah Reserve`;
       <p>Dear ${escapeHtml(safeName)},</p>
       <p>Welcome to Tevuah Reserve.</p>
       <p>Please use the secure link below to complete your employee onboarding information:</p>
-      <p><a href="${escapeHtml(onboardingUrl)}">Open secure employee onboarding</a></p>
+      <table
+  role="presentation"
+  cellspacing="0"
+  cellpadding="0"
+  style="margin:24px 0;"
+>
+  <tr>
+    <td
+      align="center"
+      bgcolor="#ffffff"
+      style="
+        background-color:#ffffff;
+        border:1px solid #1a1a1a;
+        border-radius:6px;
+      "
+    >
+      <a
+        href="${escapeHtml(onboardingUrl)}"
+        target="_blank"
+        rel="noopener noreferrer"
+        style="
+          display:inline-block;
+          padding:16px 30px;
+          background-color:#ffffff;
+          color:#111111;
+          font-family:Arial,Helvetica,sans-serif;
+          font-size:15px;
+          font-weight:700;
+          letter-spacing:0.3px;
+          text-decoration:none;
+          line-height:1.5;
+          border-radius:6px;
+        "
+      >
+        Open Secure Employee Onboarding
+      </a>
+    </td>
+  </tr>
+</table>
       <p>For your security, this invitation is temporary and will expire. After opening the link, you will be asked to verify your email address with a one-time code.</p>
-      <p>Please do not reply to this email with personal or financial information. The onboarding form only requests the limited information described on the secure form.</p>
       <p>Kind regards,<br />Human Resources<br />Tevuah Reserve</p>
     </main>
   </body>
@@ -870,6 +915,66 @@ Tevuah Reserve`;
         { status: 502 },
       );
     }
+
+
+    /*
+     * A replacement invitation has been delivered.
+     * Invalidate outstanding verification codes and
+     * revoke temporary sessions from the previous invitation.
+     */
+    if (
+      type === "payroll_id_onboarding" &&
+      onboardingIdForInvitation
+    ) {
+      const invalidatedAt = new Date().toISOString();
+
+      const [
+        verificationInvalidation,
+        sessionRevocation,
+      ] = await Promise.all([
+        admin
+          .from("staff_onboarding_verifications")
+          .update({
+            invalidated_at: invalidatedAt,
+            updated_at: invalidatedAt,
+          })
+          .eq("onboarding_id", onboardingIdForInvitation)
+          .is("consumed_at", null)
+          .is("invalidated_at", null),
+
+        admin
+          .from("staff_onboarding_sessions")
+          .update({
+            revoked_at: invalidatedAt,
+          })
+          .eq("onboarding_id", onboardingIdForInvitation)
+          .is("revoked_at", null),
+      ]);
+
+      if (
+        verificationInvalidation.error ||
+        sessionRevocation.error
+      ) {
+        console.error(
+          "[STAFF ONBOARDING REPLACEMENT CLEANUP]",
+          {
+            verificationError:
+              verificationInvalidation.error,
+            sessionError:
+              sessionRevocation.error,
+          },
+        );
+
+        return NextResponse.json(
+          {
+            error:
+              "The new invitation was delivered, but the previous onboarding access could not be fully invalidated. Please contact an administrator.",
+          },
+          { status: 500 },
+        );
+      }
+    }
+
 
     // Status updates are secondary to the email audit record.
     // Avoid moving backwards if an earlier email is resent.
