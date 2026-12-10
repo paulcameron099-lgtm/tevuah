@@ -42,7 +42,7 @@ export default function PayrollPreferenceFields({
         </p>
 
         <h2 className="mt-2 text-xl font-semibold text-[#153c30]">
-          Payroll Information
+          Payroll Preference
         </h2>
 
         <p className="mt-2 text-sm leading-6 text-gray-500">
@@ -90,36 +90,19 @@ export default function PayrollPreferenceFields({
       {value === "direct_deposit" && (
         <div className="mt-5 rounded-xl border border-[#b49a61]/30 bg-[#f4f2eb]/50 p-5">
           <h3 className="text-base font-semibold text-[#153c30]">
-            Direct Deposit Setup
+            Direct Deposit
           </h3>
 
           <p className="mt-2 text-sm leading-6 text-gray-600">
-            Your direct deposit arrangement requires
-            protected payroll processing.
+            Your payroll preference will be recorded.
+            The company will coordinate payroll setup
+            separately through an authorized payroll process.
           </p>
 
-          <div className="mt-4 divide-y divide-gray-200">
-            {[
-              "Account Holder's Name",
-              "Bank Name",
-              "Account Number",
-              "Routing Number",
-              "Account Type",
-            ].map((field) => (
-              <div
-                key={field}
-                className="flex items-center justify-between gap-3 py-3"
-              >
-                <span className="text-sm text-[#153c30]">
-                  {field}
-                </span>
-
-                <span className="text-xs text-gray-500">
-                  Setup pending
-                </span>
-              </div>
-            ))}
-          </div>
+          <p className="mt-3 text-xs leading-6 text-gray-500">
+            No banking credentials are required to
+            complete this onboarding form.
+          </p>
         </div>
       )}
 

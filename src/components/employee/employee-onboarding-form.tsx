@@ -420,37 +420,6 @@ export default function EmployeeOnboardingForm({
       </section>
 
       {/* =================================================
-          SECTION 04 — GOVERNMENT IDENTITY VERIFICATION
-      ================================================= */}
-
-      <section>
-        <SectionHeading
-          number="04"
-          title="Government Identity Verification"
-          description="Government-issued identification verification."
-        />
-
-        <div className="rounded-xl border border-gray-200 bg-gray-50 p-5">
-          <div className="flex items-center justify-between gap-3">
-            <h3 className="text-sm font-semibold text-[#153c30]">
-              Identity Verification
-            </h3>
-
-            <span className="rounded-full bg-amber-50 px-3 py-1 text-xs font-medium text-amber-700">
-              Pending
-            </span>
-          </div>
-
-          <p className="mt-3 text-sm leading-6 text-gray-500">
-            The company will contact you separately regarding
-            identity verification requirements. You do not
-            need to provide government identification
-            documents to complete this form.
-          </p>
-        </div>
-      </section>
-
-      {/* =================================================
           SECTION 05 — EMERGENCY CONTACT
       ================================================= */}
 
@@ -466,7 +435,7 @@ export default function EmployeeOnboardingForm({
 
       <section>
         <SectionHeading
-          number="06"
+          number="05"
           title="Employee Declaration"
           description="Review and confirm your onboarding information."
         />

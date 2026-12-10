@@ -44,7 +44,7 @@ export default function EmergencyContactFields({
     <section>
       <div className="mb-5 border-b border-[#b49a61]/30 pb-4">
         <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#9b814b]">
-          Section 05
+          Section 04
         </p>
 
         <h2 className="mt-2 text-xl font-semibold text-[#153c30]">

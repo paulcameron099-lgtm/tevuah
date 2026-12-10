@@ -382,8 +382,9 @@ function renderBody(text: string): string {
   }).join("");
 }
 
-function buildOnboardingButton(): string {
-  const onboardingUrl = getOnboardingUrl();
+function buildOnboardingButton(
+  onboardingUrl: string,
+): string {
 
   return `
     <table
@@ -448,7 +449,7 @@ function buildOnboardingButton(): string {
   `;
 }
 
-function buildHtml(subject: string, text: string, type: StaffEmailType): string {
+function buildHtml(subject: string, text: string, type: StaffEmailType, onboardingUrl?: string): string {
   const category = type === "welcome_onboarding" || type === "payroll_id_onboarding"
     ? "EMPLOYEE ONBOARDING" : "RECRUITMENT & HUMAN RESOURCES";
   return `<!doctype html>
@@ -473,8 +474,8 @@ function buildHtml(subject: string, text: string, type: StaffEmailType): string 
 </td></tr>
 <tr><td style="padding:0 26px 32px;">${renderBody(text)}
 
-${type === "payroll_id_onboarding"
-  ? buildOnboardingButton()
+${type === "payroll_id_onboarding" && onboardingUrl
+  ? buildOnboardingButton(onboardingUrl)
   : ""}</td></tr>
 <tr><td bgcolor="#153c30" style="padding:24px;text-align:center;color:#e6e9e2;font-size:12px;line-height:1.7;">
 <strong style="color:#ffffff;">Tevuah Reserve</strong><br />Human Resources &amp; Recruitment<br />Official employee communications
@@ -488,6 +489,7 @@ ${type === "payroll_id_onboarding"
 export function buildStaffRecruitmentEmail(
   type: StaffEmailType,
   applicant: StaffEmailApplicant,
+  onboardingUrl?: string,
 ): StaffEmailMessage {
   const name = [
     applicant.first_name.trim(),
@@ -710,9 +712,9 @@ Any required identity verification will be completed separately through the appr
 
 Please use the onboarding button below to access the employee onboarding page.
 
-Onboarding page: ${getOnboardingUrl()}
+Onboarding page: ${onboardingUrl ?? getOnboardingUrl()}
 
-Sign in using your verified employee email address, review your information and submit your payroll preference.
+Open the secure invitation link and verify your email address using the six-digit verification code sent to you. You can then complete and submit your onboarding form.
 
 SECURITY NOTICE
 
@@ -778,7 +780,12 @@ Tevuah Reserve`;
       );
   }
 
-  const html = buildHtml(subject, text, type);
+const html = buildHtml(
+  subject,
+  text,
+  type,
+  onboardingUrl,
+);
 
   return {
     subject,

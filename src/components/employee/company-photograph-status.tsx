@@ -29,7 +29,7 @@ export default function CompanyPhotographStatus({
       <div className="flex flex-wrap items-center justify-between gap-3">
 
         <h3 className="font-semibold text-[#153c30]">
-          Company ID Photograph
+          Company Profile Photograph
         </h3>
 
         <span

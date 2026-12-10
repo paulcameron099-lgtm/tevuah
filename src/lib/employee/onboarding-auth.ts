@@ -1,3 +1,4 @@
+
 import "server-only";
 
 import {
@@ -77,8 +78,51 @@ function getAuthenticationSecret(): Buffer {
 }
 
 /* ----------------------------------------
+   INVITATION TOKEN UTILITIES
+---------------------------------------- */
+
+/**
+ * Generates a cryptographically secure invitation token.
+ *
+ * The raw token is included in the invitation URL.
+ * Only its SHA-256 hash should be stored in the database.
+ */
+export function generateInvitationToken(): string {
+  return randomBytes(32).toString("hex");
+}
+
+/**
+ * Validates the format of an invitation token.
+ */
+export function isValidInvitationToken(
+  value: unknown,
+): value is string {
+  return (
+    typeof value === "string" &&
+    /^[a-f0-9]{64}$/.test(value)
+  );
+}
+
+/**
+ * Hashes an invitation token before database storage
+ * or database comparison.
+ */
+export function hashInvitationToken(
+  token: string,
+): string {
+  if (!isValidInvitationToken(token)) {
+    throw new Error(
+      "Invalid employee invitation token.",
+    );
+  }
+
+  return createHash("sha256")
+    .update(token)
+    .digest("hex");
+}
+
+/* ----------------------------------------
    VERIFICATION CODE GENERATION
-   Retained for existing compatibility.
 ---------------------------------------- */
 
 export function generateVerificationCode(): string {
@@ -168,6 +212,16 @@ export function verifyCodeHash(
 /* ----------------------------------------
    EXPIRATION UTILITIES
 ---------------------------------------- */
+
+export function getInvitationExpiry(): string {
+  return new Date(
+    Date.now() +
+      ONBOARDING_AUTH_CONFIG
+        .invitationValidityMinutes *
+        60 *
+        1000,
+  ).toISOString();
+}
 
 export function getVerificationExpiry(): string {
   return new Date(

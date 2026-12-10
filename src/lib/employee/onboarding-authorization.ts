@@ -7,13 +7,5 @@ import {
 
 export async function authorizeEmployeeOnboarding():
   Promise<AuthorizedEmployeeSession | null> {
-
-  const authorization =
-    await getEmployeeOnboardingSession();
-
-  if (!authorization) {
-    return null;
-  }
-
-  return authorization;
+  return await getEmployeeOnboardingSession();
 }

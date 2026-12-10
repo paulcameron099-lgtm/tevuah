@@ -235,12 +235,6 @@ export default async function EmployeeOnboardingPage() {
 
         <div className="mx-auto mt-8 max-w-2xl text-center">
 
-          <p className="text-xs leading-6 text-gray-500">
-            Please do not share your personal onboarding
-            invitation or send banking credentials or
-            government identity documents through email.
-          </p>
-
           <a
             href="/employee/privacy"
             target="_blank"

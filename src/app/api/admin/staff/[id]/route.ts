@@ -6,14 +6,20 @@ import { createAdminClient } from "@/src/lib/supabase/admin";
 
 import { sendApplicationMail } from "@/src/lib/email/application-mailer";
 import {
-  getInvitationExpiry,
   hasAcceptedEmploymentOffer,
 } from "@/src/lib/employee/onboarding";
+
+import {
+  generateInvitationToken,
+  hashInvitationToken,
+  getInvitationExpiry,
+} from "@/src/lib/employee/onboarding-auth";
 
 import {
   buildStaffRecruitmentEmail,
   type StaffEmailApplicant,
   type StaffEmailType,
+  type StaffEmailMessage,
   type InterviewOption,
 } from "@/src/lib/email/staff-recruitment-email";
 import {
@@ -84,7 +90,6 @@ function validTime(value: string) {
   );
 }
 
-
 function parseOptions(value: unknown): InterviewOption[] {
   if (!Array.isArray(value) || value.length > 3) {
     throw new Error("Provide up to three interview options.");
@@ -110,8 +115,6 @@ function parseOptions(value: unknown): InterviewOption[] {
     if (time && !validTime(time)) {
       throw new Error("Invalid interview option time.");
     }
-
-    
 
     return { date, time, timezone };
   });
@@ -176,16 +179,34 @@ export async function PATCH(
     }
 
     const updates: Record<string, unknown> = {};
+
     if ("offerAccepted" in body) {
-      if (typeof body.offerAccepted !== "boolean") throw new Error("Invalid offer acceptance value.");
+      if (typeof body.offerAccepted !== "boolean") {
+        throw new Error("Invalid offer acceptance value.");
+      }
+
       if (body.offerAccepted) {
         const adminCheck = createAdminClient();
-        const { data: sentOffer } = await adminCheck.from("staff_recruitment_email_logs")
-          .select("id").eq("applicant_id", id).eq("email_type", "employment_offer")
-          .eq("delivery_status", "sent").limit(1).maybeSingle();
-        if (!sentOffer) throw new Error("Send the employment offer before recording acceptance.");
+
+        const { data: sentOffer } = await adminCheck
+          .from("staff_recruitment_email_logs")
+          .select("id")
+          .eq("applicant_id", id)
+          .eq("email_type", "employment_offer")
+          .eq("delivery_status", "sent")
+          .limit(1)
+          .maybeSingle();
+
+        if (!sentOffer) {
+          throw new Error(
+            "Send the employment offer before recording acceptance.",
+          );
+        }
       }
-      updates.offer_accepted_at = body.offerAccepted ? new Date().toISOString() : null;
+
+      updates.offer_accepted_at = body.offerAccepted
+        ? new Date().toISOString()
+        : null;
     }
 
     if ("interviewOptions" in body) {
@@ -231,7 +252,10 @@ export async function PATCH(
       throw new Error("Invalid interview time.");
     }
 
-    if (updates.offer_start_date && !validDate(updates.offer_start_date as string)) {
+    if (
+      updates.offer_start_date &&
+      !validDate(updates.offer_start_date as string)
+    ) {
       throw new Error("Invalid offer start date.");
     }
 
@@ -324,7 +348,6 @@ export async function POST(
     }
 
     const body = await request.json().catch(() => null);
-
     const emailType = body?.emailType;
 
     if (
@@ -339,27 +362,34 @@ export async function POST(
 
     const type = emailType as StaffEmailType;
 
-/* EMPLOYEE ONBOARDING AVAILABILITY */
+    let onboardingUrl: string | undefined;
+    let onboardingIdForInvitation: string | null = null;
 
+    let previousInvitationState: {
+      onboarding_status: string;
+      invitation_token_hash: string | null;
+      invitation_expires_at: string | null;
+      invitation_sent_at: string | null;
+    } | null = null;
 
-if (type === "payroll_id_onboarding") {
-  const features = getEmployeeOnboardingFeatures();
+    if (type === "payroll_id_onboarding") {
+      const features = getEmployeeOnboardingFeatures();
 
-  if (
-    !features.invitationAccessEnabled ||
-    !features.submissionEnabled
-  ) {
-    return NextResponse.json(
-      {
-        error:
-          "Employee onboarding invitations are disabled. Complete the onboarding configuration before sending this email.",
-      },
-      { status: 503 },
-    );
-  }
-}
+      if (
+        !features.invitationAccessEnabled ||
+        !features.submissionEnabled
+      ) {
+        return NextResponse.json(
+          {
+            error:
+              "Employee onboarding invitations are currently unavailable.",
+          },
+          { status: 503 },
+        );
+      }
+    }
 
-const admin = createAdminClient();
+    const admin = createAdminClient();
 
     const { data: applicant, error: applicantError } =
       await admin
@@ -384,143 +414,327 @@ const admin = createAdminClient();
       );
     }
 
-    let message;
+    /*
+     * Prepare a temporary invitation for the limited-scope onboarding flow.
+     * This does not create an employee login or permanent employee account.
+     */
+    if (type === "payroll_id_onboarding") {
+      if (!hasAcceptedEmploymentOffer(applicant)) {
+        return NextResponse.json(
+          {
+            error:
+              "The applicant must accept the employment offer before onboarding.",
+          },
+          { status: 400 },
+        );
+      }
 
-    try {
-      message = buildStaffRecruitmentEmail(
-        type,
-        applicant as StaffEmailApplicant,
+      if (applicant.recruitment_status === "not_selected") {
+        return NextResponse.json(
+          { error: "Onboarding is unavailable for this applicant." },
+          { status: 409 },
+        );
+      }
+
+      const {
+        data: existingOnboarding,
+        error: onboardingLookupError,
+      } = await admin
+        .from("staff_onboarding")
+        .select(
+  "id, onboarding_status, submitted_at, invitation_used_at, invitation_token_hash, invitation_expires_at, invitation_sent_at"
+)
+        .eq("applicant_id", id)
+        .maybeSingle();
+
+      if (onboardingLookupError) {
+        console.error(
+          "[STAFF ONBOARDING LOOKUP]",
+          onboardingLookupError,
+        );
+
+        return NextResponse.json(
+          {
+            error:
+              "Unable to retrieve the employee onboarding record.",
+          },
+          { status: 500 },
+        );
+      }
+
+      if (
+        existingOnboarding &&
+        (
+          existingOnboarding.onboarding_status === "submitted" ||
+          existingOnboarding.onboarding_status === "completed" ||
+          existingOnboarding.submitted_at ||
+          existingOnboarding.invitation_used_at
+        )
+      ) {
+        return NextResponse.json(
+          {
+            error:
+              "This employee has already submitted or completed onboarding.",
+          },
+          { status: 409 },
+        );
+      }
+
+      if (
+        existingOnboarding &&
+        !["not_started", "invitation_sent"].includes(
+          existingOnboarding.onboarding_status,
+        )
+      ) {
+        return NextResponse.json(
+          {
+            error:
+              "This onboarding record is already in progress and cannot be re-invited.",
+          },
+          { status: 409 },
+        );
+      }
+
+      let onboardingId = existingOnboarding?.id;
+
+      if (!onboardingId) {
+        const {
+          data: createdOnboarding,
+          error: createError,
+        } = await admin
+          .from("staff_onboarding")
+          .insert({
+            applicant_id: id,
+            onboarding_status: "not_started",
+            identity_verification_status: "pending",
+            notification_status: "pending",
+            updated_at: new Date().toISOString(),
+          })
+          .select("id")
+          .single();
+
+        if (createError || !createdOnboarding) {
+          console.error(
+            "[STAFF ONBOARDING CREATE]",
+            createError,
+          );
+
+          return NextResponse.json(
+            {
+              error:
+                "Unable to prepare the employee onboarding record.",
+            },
+            {
+              status: createError?.code === "23505" ? 409 : 500,
+            },
+          );
+        }
+
+        onboardingId = createdOnboarding.id;
+      }
+
+      if (existingOnboarding) {
+        previousInvitationState = {
+          onboarding_status: existingOnboarding.onboarding_status,
+          invitation_token_hash:
+            existingOnboarding.invitation_token_hash,
+          invitation_expires_at:
+            existingOnboarding.invitation_expires_at,
+          invitation_sent_at:
+            existingOnboarding.invitation_sent_at,
+        };
+      }
+
+      const invitationToken = generateInvitationToken();
+      const invitationExpiry = getInvitationExpiry();
+      const invitationSentAt = new Date().toISOString();
+
+      const {
+        data: updatedInvitation,
+        error: invitationUpdateError,
+      } = await admin
+        .from("staff_onboarding")
+        .update({
+          invitation_token_hash:
+            hashInvitationToken(invitationToken),
+          invitation_expires_at: invitationExpiry,
+          invitation_sent_at: invitationSentAt,
+          onboarding_status: "invitation_sent",
+          updated_at: invitationSentAt,
+        })
+        .eq("id", onboardingId)
+        .in("onboarding_status", [
+          "not_started",
+          "invitation_sent",
+        ])
+        .is("submitted_at", null)
+        .is("invitation_used_at", null)
+        .select("id")
+        .maybeSingle();
+
+      if (invitationUpdateError || !updatedInvitation) {
+        console.error(
+          "[STAFF ONBOARDING INVITATION UPDATE]",
+          invitationUpdateError,
+        );
+
+        return NextResponse.json(
+          {
+            error:
+              "Unable to prepare the secure employee invitation.",
+          },
+          { status: 500 },
+        );
+      }
+
+      onboardingIdForInvitation = onboardingId;
+
+      const invitationUrl = new URL(
+        "/employee/onboarding",
+        request.url,
       );
-    } catch (error) {
+
+      invitationUrl.searchParams.set("token", invitationToken);
+      onboardingUrl = invitationUrl.toString();
+    }
+
+    if (
+      type === "welcome_onboarding" &&
+      !applicant.offer_accepted_at
+    ) {
       return NextResponse.json(
         {
           error:
-            error instanceof Error
-              ? error.message
-              : "Email details are incomplete.",
+            "Record the applicant's offer acceptance before onboarding.",
         },
         { status: 400 },
       );
     }
 
-    // Onboarding is only sent after an administrator records offer acceptance.
-    if ((type === "welcome_onboarding" || type === "payroll_id_onboarding") && !applicant.offer_accepted_at) {
-      return NextResponse.json({ error: "Record the applicant's offer acceptance before onboarding." }, { status: 400 });
-    }
+    let message: StaffEmailMessage;
 
     if (type === "payroll_id_onboarding") {
-  if (!hasAcceptedEmploymentOffer(applicant)) {
-    return NextResponse.json(
-      {
-        error:
-          "The applicant must accept the employment offer before onboarding.",
-      },
-      { status: 400 }
-    );
-  }
+      if (!onboardingUrl) {
+        throw new Error(
+          "The secure employee onboarding invitation could not be created.",
+        );
+      }
 
-  if (applicant.recruitment_status === "not_selected") {
-    return NextResponse.json(
-      {
-        error:
-          "Onboarding is unavailable for this applicant.",
-      },
-      { status: 409 }
-    );
-  }
+      const employeeName = [
+        applicant.first_name,
+        applicant.last_name,
+      ]
+        .filter((value): value is string => typeof value === "string")
+        .map((value) => value.trim())
+        .filter(Boolean)
+        .join(" ");
 
-  const {
-    data: existingOnboarding,
-    error: onboardingLookupError,
-  } = await admin
-    .from("staff_onboarding")
-    .select(
-      "id, onboarding_status, submitted_at, invitation_used_at"
-    )
-    .eq("applicant_id", id)
-    .maybeSingle();
+      const safeName = employeeName || "there";
+      const subject =
+        "Tevuah Reserve – Complete Your Employee Onboarding";
 
-  if (onboardingLookupError) {
-    console.error(
-      "[STAFF ONBOARDING LOOKUP]",
-      onboardingLookupError
-    );
+      const text = `Dear ${safeName},
 
-    return NextResponse.json(
-      {
-        error:
-          "Unable to retrieve the employee onboarding record.",
-      },
-      { status: 500 }
-    );
-  }
+Welcome to Tevuah Reserve.
 
-  if (
-    existingOnboarding &&
-    (
-      existingOnboarding.onboarding_status === "submitted" ||
-      existingOnboarding.onboarding_status === "completed" ||
-      existingOnboarding.submitted_at ||
-      existingOnboarding.invitation_used_at
-    )
-  ) {
-    return NextResponse.json(
-      {
-        error:
-          "This employee has already submitted or completed onboarding.",
-      },
-      { status: 409 }
-    );
-  }
+Please use the secure link below to complete your employee onboarding information:
 
-  if (!existingOnboarding) {
-    const { error: createOnboardingError } =
-      await admin
-        .from("staff_onboarding")
-        .insert({
-          applicant_id: id,
-          onboarding_status: "not_started",
-          identity_verification_status: "pending",
-          notification_status: "pending",
-          updated_at: new Date().toISOString(),
+${onboardingUrl}
+
+For your security, this invitation is temporary and will expire. After opening the link, you will be asked to verify your email address with a one-time code.
+
+Please do not reply to this email with personal or financial information. The onboarding form only requests the limited information described on the secure form.
+
+Kind regards,
+Human Resources
+Tevuah Reserve`;
+
+      const escapeHtml = (value: string) =>
+        value.replace(/[&<>"']/g, (character) => {
+          const replacements: Record<string, string> = {
+            "&": "&amp;",
+            "<": "&lt;",
+            ">": "&gt;",
+            '"': "&quot;",
+            "'": "&#39;",
+          };
+
+          return replacements[character] ?? character;
         });
 
-    if (createOnboardingError) {
-      console.error(
-        "[STAFF ONBOARDING CREATE]",
-        createOnboardingError
-      );
+      const html = `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>${escapeHtml(subject)}</title>
+  </head>
+  <body style="margin:0;padding:24px;background:#f4f2eb;font-family:Arial,Helvetica,sans-serif;color:#26352e;">
+    <main style="max-width:620px;margin:0 auto;padding:32px;background:#ffffff;border:1px solid #e3dfd3;">
+      <h1 style="color:#153c30;font-size:24px;">Tevuah Reserve</h1>
+      <p>Dear ${escapeHtml(safeName)},</p>
+      <p>Welcome to Tevuah Reserve.</p>
+      <p>Please use the secure link below to complete your employee onboarding information:</p>
+      <p><a href="${escapeHtml(onboardingUrl)}">Open secure employee onboarding</a></p>
+      <p>For your security, this invitation is temporary and will expire. After opening the link, you will be asked to verify your email address with a one-time code.</p>
+      <p>Please do not reply to this email with personal or financial information. The onboarding form only requests the limited information described on the secure form.</p>
+      <p>Kind regards,<br />Human Resources<br />Tevuah Reserve</p>
+    </main>
+  </body>
+</html>`;
 
-      return NextResponse.json(
-        {
-          error:
-            "Unable to prepare the employee onboarding record.",
-        },
-        {
-          status:
-            createOnboardingError.code === "23505"
-              ? 409
-              : 500,
-        }
+      message = { subject, text, html };
+    } else {
+      message = buildStaffRecruitmentEmail(
+        type,
+        applicant as StaffEmailApplicant,
       );
     }
-  }
-}
 
-    let attachments: { filename: string; content: Buffer; contentType: string }[] = [];
+    let attachments: {
+      filename: string;
+      content: Buffer;
+      contentType: string;
+    }[] = [];
+
     if (type === "welcome_onboarding") {
-      if (!applicant.handbook_storage_path || !applicant.handbook_file_name || !applicant.handbook_content_type) {
-        return NextResponse.json({ error: "Upload a handbook before sending onboarding." }, { status: 400 });
+      if (
+        !applicant.handbook_storage_path ||
+        !applicant.handbook_file_name ||
+        !applicant.handbook_content_type
+      ) {
+        return NextResponse.json(
+          { error: "Upload a handbook before sending onboarding." },
+          { status: 400 },
+        );
       }
-      const { data: handbook, error: handbookError } = await admin.storage
-        .from("staff-handbooks").download(applicant.handbook_storage_path);
+
+      const { data: handbook, error: handbookError } =
+        await admin.storage
+          .from("staff-handbooks")
+          .download(applicant.handbook_storage_path);
+
       if (handbookError || !handbook) {
-        return NextResponse.json({ error: "Unable to retrieve the handbook attachment." }, { status: 500 });
+        return NextResponse.json(
+          { error: "Unable to retrieve the handbook attachment." },
+          { status: 500 },
+        );
       }
+
       if (handbook.size > 10 * 1024 * 1024) {
-        return NextResponse.json({ error: "Handbook exceeds 10 MB." }, { status: 400 });
+        return NextResponse.json(
+          { error: "Handbook exceeds 10 MB." },
+          { status: 400 },
+        );
       }
-      attachments = [{ filename: applicant.handbook_file_name, content: Buffer.from(await handbook.arrayBuffer()), contentType: applicant.handbook_content_type }];
+
+      attachments = [
+        {
+          filename: applicant.handbook_file_name,
+          content: Buffer.from(await handbook.arrayBuffer()),
+          contentType: applicant.handbook_content_type,
+        },
+      ];
     }
 
     // Record the attempt before contacting SMTP.
@@ -595,6 +809,39 @@ const admin = createAdminClient();
     }
 
     if (!delivery.sent) {
+      if (
+        type === "payroll_id_onboarding" &&
+        onboardingIdForInvitation
+      ) {
+        const restoreState = previousInvitationState;
+
+        const { error: restoreError } = await admin
+          .from("staff_onboarding")
+          .update({
+            onboarding_status:
+              restoreState?.onboarding_status ?? "not_started",
+
+            invitation_token_hash:
+              restoreState?.invitation_token_hash ?? null,
+
+            invitation_expires_at:
+              restoreState?.invitation_expires_at ?? null,
+
+            invitation_sent_at:
+              restoreState?.invitation_sent_at ?? null,
+
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id", onboardingIdForInvitation);
+
+        if (restoreError) {
+          console.error(
+            "[STAFF ONBOARDING INVITATION RESTORE]",
+            restoreError,
+          );
+        }
+      }
+
       return NextResponse.json(
         {
           error:
@@ -604,64 +851,6 @@ const admin = createAdminClient();
         { status: 502 },
       );
     }
-
-    if (type === "payroll_id_onboarding") {
-  const sentAt = new Date().toISOString();
-
-  const {
-    data: updatedOnboarding,
-    error: onboardingUpdateError,
-  } = await admin
-    .from("staff_onboarding")
-    .update({
-      onboarding_status: "invitation_sent",
-      invitation_sent_at: sentAt,
-      invitation_expires_at: getInvitationExpiry(),
-      updated_at: sentAt,
-    })
-    .eq("applicant_id", id)
-    .eq("onboarding_status", "not_started")
-    .is("submitted_at", null)
-    .is("invitation_used_at", null)
-    .select("id")
-    .maybeSingle();
-
-  if (onboardingUpdateError) {
-    console.error(
-      "[STAFF ONBOARDING UPDATE]",
-      onboardingUpdateError
-    );
-
-    return NextResponse.json(
-      {
-        error:
-          "The email was accepted by the SMTP server, but the onboarding record could not be updated. Check the email audit log before sending again.",
-        emailSent: true,
-      },
-      { status: 500 }
-    );
-  }
-
-  if (!updatedOnboarding) {
-    const { data: currentOnboarding, error: lookupError } =
-      await admin
-        .from("staff_onboarding")
-        .select("id, onboarding_status")
-        .eq("applicant_id", id)
-        .maybeSingle();
-
-    if (lookupError || !currentOnboarding) {
-      return NextResponse.json(
-        {
-          error:
-            "Email sent, but onboarding status could not be confirmed.",
-          emailSent: true,
-        },
-        { status: 500 }
-      );
-    }
-  }
-}
 
     // Status updates are secondary to the email audit record.
     // Avoid moving backwards if an earlier email is resent.
