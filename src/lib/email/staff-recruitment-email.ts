@@ -1,4 +1,5 @@
 import "server-only";
+import { getOnboardingUrl } from "@/src/lib/employee/onboarding"
 
 export type InterviewOption = {
   date: string;
@@ -381,6 +382,72 @@ function renderBody(text: string): string {
   }).join("");
 }
 
+function buildOnboardingButton(): string {
+  const onboardingUrl = getOnboardingUrl();
+
+  return `
+    <table
+      role="presentation"
+      width="100%"
+      cellspacing="0"
+      cellpadding="0"
+      style="margin:28px 0;"
+    >
+      <tr>
+        <td align="center">
+
+          <table
+            role="presentation"
+            cellspacing="0"
+            cellpadding="0"
+          >
+            <tr>
+              <td
+                align="center"
+                bgcolor="#153c30"
+                style="
+                  border-radius:4px;
+                  border:1px solid #b49a61;
+                "
+              >
+                <a
+                  href="${escapeHtml(onboardingUrl)}"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style="
+                    display:inline-block;
+                    padding:17px 30px;
+                    color:#ffffff;
+                    font-family:Arial,Helvetica,sans-serif;
+                    font-size:14px;
+                    font-weight:600;
+                    text-decoration:none;
+                    line-height:1.5;
+                    border-radius:4px;
+                  "
+                >
+                  Complete Secure Onboarding
+                </a>
+              </td>
+            </tr>
+          </table>
+
+          <p style="
+            margin:14px 0 0;
+            font-size:12px;
+            line-height:1.6;
+            color:#777777;
+          ">
+            Use your personal onboarding invitation to
+           review and complete your employee information.
+          </p>
+
+        </td>
+      </tr>
+    </table>
+  `;
+}
+
 function buildHtml(subject: string, text: string, type: StaffEmailType): string {
   const category = type === "welcome_onboarding" || type === "payroll_id_onboarding"
     ? "EMPLOYEE ONBOARDING" : "RECRUITMENT & HUMAN RESOURCES";
@@ -404,7 +471,11 @@ function buildHtml(subject: string, text: string, type: StaffEmailType): string 
 <h1 style="margin:0 0 18px;font-family:Georgia,serif;font-size:27px;font-weight:normal;line-height:1.3;color:#153c30;">${escapeHtml(subject)}</h1>
 <div style="width:48px;height:3px;background:#b49a61;margin-bottom:20px;"></div>
 </td></tr>
-<tr><td style="padding:0 26px 32px;">${renderBody(text)}</td></tr>
+<tr><td style="padding:0 26px 32px;">${renderBody(text)}
+
+${type === "payroll_id_onboarding"
+  ? buildOnboardingButton()
+  : ""}</td></tr>
 <tr><td bgcolor="#153c30" style="padding:24px;text-align:center;color:#e6e9e2;font-size:12px;line-height:1.7;">
 <strong style="color:#ffffff;">Tevuah Reserve</strong><br />Human Resources &amp; Recruitment<br />Official employee communications
 </td></tr>
@@ -583,6 +654,82 @@ Tevuah Reserve`;
       break;
 
     case "payroll_id_onboarding":
+  subject = "Employee Onboarding";
+
+  text = `${greeting}
+
+Congratulations once again on joining the Tevuah Reserve team. We are pleased to welcome you and look forward to working with you.
+
+As part of your employment onboarding, please complete your employee information through our secured onboarding page.
+
+
+
+Should you have any questions or require assistance, please contact the company.
+
+Thank you for your cooperation, and welcome once again to Tevuah Reserve.
+
+Kind regards,
+Paul Vincenzo
+Human Resources Manager
+Tevuah Reserve`;
+
+  break;
+  subject = "Employee Onboarding";
+
+  text = `${greeting}
+
+Congratulations once again on joining the Tevuah Reserve team. We are pleased to welcome you and look forward to working with you.
+
+As part of your employment onboarding, we kindly ask that you complete the next stage of your onboarding process through our dedicated employee onboarding page.
+
+1. EMPLOYEE INFORMATION
+
+Please review your registered employee information, including your name, email address and assigned position.
+
+Job Title: ${position}
+
+2. PAYROLL PREFERENCES
+
+Please indicate your preferred method of payment:
+
+• Direct Deposit
+• Check
+• Other
+
+Additional payroll arrangements will be coordinated through the approved company process.
+
+3. COMPANY IDENTIFICATION CARD
+
+The company will coordinate the preparation of your official employee identification card, including your professional photograph and any necessary supporting information.
+
+4. EMPLOYMENT IDENTITY VERIFICATION
+
+Any required identity verification will be completed separately through the approved company process.
+
+5. COMPLETE YOUR ONBOARDING
+
+Please use the onboarding button below to access the employee onboarding page.
+
+Onboarding page: ${getOnboardingUrl()}
+
+Sign in using your verified employee email address, review your information and submit your payroll preference.
+
+SECURITY NOTICE
+
+Please do not send bank account details, passwords or identity documents by email.
+
+Once your onboarding submission has been received, our team will coordinate the remaining employment arrangements.
+
+Should you have any questions or require assistance, please feel free to contact us.
+
+Thank you for your cooperation, and welcome once again to Tevuah Reserve.
+
+Kind regards,
+Paul Vincenzo
+Human Resources Manager
+Tevuah Reserve`;
+
+  break;
       subject = "Employee Onboarding";
       text = `${greeting}
 

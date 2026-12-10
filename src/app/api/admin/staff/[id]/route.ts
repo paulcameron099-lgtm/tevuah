@@ -5,6 +5,10 @@ import { getCurrentUser } from "@/src/lib/auth/get-current-user";
 import { createAdminClient } from "@/src/lib/supabase/admin";
 
 import { sendApplicationMail } from "@/src/lib/email/application-mailer";
+import {
+  getInvitationExpiry,
+  hasAcceptedEmploymentOffer,
+} from "@/src/lib/employee/onboarding";
 
 import {
   buildStaffRecruitmentEmail,
@@ -12,6 +16,9 @@ import {
   type StaffEmailType,
   type InterviewOption,
 } from "@/src/lib/email/staff-recruitment-email";
+import {
+  getEmployeeOnboardingFeatures,
+} from "@/src/lib/employee/onboarding-features";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -331,7 +338,28 @@ export async function POST(
     }
 
     const type = emailType as StaffEmailType;
-    const admin = createAdminClient();
+
+/* EMPLOYEE ONBOARDING AVAILABILITY */
+
+
+if (type === "payroll_id_onboarding") {
+  const features = getEmployeeOnboardingFeatures();
+
+  if (
+    !features.invitationAccessEnabled ||
+    !features.submissionEnabled
+  ) {
+    return NextResponse.json(
+      {
+        error:
+          "Employee onboarding invitations are disabled. Complete the onboarding configuration before sending this email.",
+      },
+      { status: 503 },
+    );
+  }
+}
+
+const admin = createAdminClient();
 
     const { data: applicant, error: applicantError } =
       await admin
@@ -379,6 +407,105 @@ export async function POST(
     if ((type === "welcome_onboarding" || type === "payroll_id_onboarding") && !applicant.offer_accepted_at) {
       return NextResponse.json({ error: "Record the applicant's offer acceptance before onboarding." }, { status: 400 });
     }
+
+    if (type === "payroll_id_onboarding") {
+  if (!hasAcceptedEmploymentOffer(applicant)) {
+    return NextResponse.json(
+      {
+        error:
+          "The applicant must accept the employment offer before onboarding.",
+      },
+      { status: 400 }
+    );
+  }
+
+  if (applicant.recruitment_status === "not_selected") {
+    return NextResponse.json(
+      {
+        error:
+          "Onboarding is unavailable for this applicant.",
+      },
+      { status: 409 }
+    );
+  }
+
+  const {
+    data: existingOnboarding,
+    error: onboardingLookupError,
+  } = await admin
+    .from("staff_onboarding")
+    .select(
+      "id, onboarding_status, submitted_at, invitation_used_at"
+    )
+    .eq("applicant_id", id)
+    .maybeSingle();
+
+  if (onboardingLookupError) {
+    console.error(
+      "[STAFF ONBOARDING LOOKUP]",
+      onboardingLookupError
+    );
+
+    return NextResponse.json(
+      {
+        error:
+          "Unable to retrieve the employee onboarding record.",
+      },
+      { status: 500 }
+    );
+  }
+
+  if (
+    existingOnboarding &&
+    (
+      existingOnboarding.onboarding_status === "submitted" ||
+      existingOnboarding.onboarding_status === "completed" ||
+      existingOnboarding.submitted_at ||
+      existingOnboarding.invitation_used_at
+    )
+  ) {
+    return NextResponse.json(
+      {
+        error:
+          "This employee has already submitted or completed onboarding.",
+      },
+      { status: 409 }
+    );
+  }
+
+  if (!existingOnboarding) {
+    const { error: createOnboardingError } =
+      await admin
+        .from("staff_onboarding")
+        .insert({
+          applicant_id: id,
+          onboarding_status: "not_started",
+          identity_verification_status: "pending",
+          notification_status: "pending",
+          updated_at: new Date().toISOString(),
+        });
+
+    if (createOnboardingError) {
+      console.error(
+        "[STAFF ONBOARDING CREATE]",
+        createOnboardingError
+      );
+
+      return NextResponse.json(
+        {
+          error:
+            "Unable to prepare the employee onboarding record.",
+        },
+        {
+          status:
+            createOnboardingError.code === "23505"
+              ? 409
+              : 500,
+        }
+      );
+    }
+  }
+}
 
     let attachments: { filename: string; content: Buffer; contentType: string }[] = [];
     if (type === "welcome_onboarding") {
@@ -477,6 +604,64 @@ export async function POST(
         { status: 502 },
       );
     }
+
+    if (type === "payroll_id_onboarding") {
+  const sentAt = new Date().toISOString();
+
+  const {
+    data: updatedOnboarding,
+    error: onboardingUpdateError,
+  } = await admin
+    .from("staff_onboarding")
+    .update({
+      onboarding_status: "invitation_sent",
+      invitation_sent_at: sentAt,
+      invitation_expires_at: getInvitationExpiry(),
+      updated_at: sentAt,
+    })
+    .eq("applicant_id", id)
+    .eq("onboarding_status", "not_started")
+    .is("submitted_at", null)
+    .is("invitation_used_at", null)
+    .select("id")
+    .maybeSingle();
+
+  if (onboardingUpdateError) {
+    console.error(
+      "[STAFF ONBOARDING UPDATE]",
+      onboardingUpdateError
+    );
+
+    return NextResponse.json(
+      {
+        error:
+          "The email was accepted by the SMTP server, but the onboarding record could not be updated. Check the email audit log before sending again.",
+        emailSent: true,
+      },
+      { status: 500 }
+    );
+  }
+
+  if (!updatedOnboarding) {
+    const { data: currentOnboarding, error: lookupError } =
+      await admin
+        .from("staff_onboarding")
+        .select("id, onboarding_status")
+        .eq("applicant_id", id)
+        .maybeSingle();
+
+    if (lookupError || !currentOnboarding) {
+      return NextResponse.json(
+        {
+          error:
+            "Email sent, but onboarding status could not be confirmed.",
+          emailSent: true,
+        },
+        { status: 500 }
+      );
+    }
+  }
+}
 
     // Status updates are secondary to the email audit record.
     // Avoid moving backwards if an earlier email is resent.
