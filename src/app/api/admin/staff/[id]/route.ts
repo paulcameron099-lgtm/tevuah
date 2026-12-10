@@ -589,13 +589,32 @@ export async function POST(
 
       onboardingIdForInvitation = onboardingId;
 
-      const invitationUrl = new URL(
-        "/employee/onboarding",
-        request.url,
-      );
+      const appUrl = process.env.APP_URL;
 
-      invitationUrl.searchParams.set("token", invitationToken);
-      onboardingUrl = invitationUrl.toString();
+if (!appUrl) {
+  throw new Error(
+    "APP_URL is not configured. Cannot generate employee invitation.",
+  );
+}
+
+const productionUrl = new URL(appUrl);
+
+if (
+  productionUrl.protocol !== "https:" ||
+  productionUrl.hostname !== "tevuahreserve.com"
+) {
+  throw new Error(
+    "APP_URL must be https://tevuahreserve.com in production.",
+  );
+}
+
+const invitationUrl = new URL(
+  "/employee/onboarding",
+  productionUrl.origin,
+);
+
+invitationUrl.searchParams.set("token", invitationToken);
+onboardingUrl = invitationUrl.toString();
     }
 
     if (
