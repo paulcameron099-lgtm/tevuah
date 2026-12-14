@@ -347,8 +347,23 @@ export async function POST(
       );
     }
 
+  let emailType: unknown;
+  let interviewHtmlFile: File | null = null;
+
+  if (request.headers.get("content-type")?.includes("multipart/form-data")) {
+    const formData = await request.formData();
+
+    emailType = formData.get("emailType");
+
+    const uploadedFile = formData.get("file");
+
+    if (uploadedFile instanceof File) {
+      interviewHtmlFile = uploadedFile;
+    }
+  } else {
     const body = await request.json().catch(() => null);
-    const emailType = body?.emailType;
+    emailType = body?.emailType;
+  }
 
     if (
       typeof emailType !== "string" ||
@@ -639,6 +654,124 @@ onboardingUrl = invitationUrl.toString();
       );
     }
 
+    // Google Meet instructions are stored in Supabase Storage.
+    // The email will contain a button linking to the hosted HTML file.
+    let googleMeetInstructionsUrl: string | undefined;
+
+    let attachments: {
+      filename: string;
+      content: Buffer;
+      contentType: string;
+    }[] = [];
+
+    if (
+      type === "interview_confirmation" ||
+      type === "interview_reminder"
+    ) {
+      if (!interviewHtmlFile) {
+        return NextResponse.json(
+          {
+            error:
+              "Upload the Google Meet HTML instructions file before sending.",
+          },
+          { status: 400 },
+        );
+      }
+
+      if (
+        !interviewHtmlFile.name
+          .toLowerCase()
+          .endsWith(".html")
+      ) {
+        return NextResponse.json(
+          {
+            error:
+              "The Google Meet instructions file must be an HTML file.",
+          },
+          { status: 400 },
+        );
+      }
+
+      if (interviewHtmlFile.size === 0) {
+        return NextResponse.json(
+          {
+            error: "The Google Meet HTML file is empty.",
+          },
+          { status: 400 },
+        );
+      }
+
+      if (interviewHtmlFile.size > 10 * 1024 * 1024) {
+        return NextResponse.json(
+          {
+            error:
+              "The Google Meet HTML file exceeds the 10 MB limit.",
+          },
+          { status: 400 },
+        );
+      }
+
+      const storage = admin.storage.from("staff-handbooks");
+
+      const filePath =
+        `interview-instructions/${id}/` +
+        `${Date.now()}-google-meet-instructions.html`;
+
+      const fileBuffer = Buffer.from(
+        await interviewHtmlFile.arrayBuffer(),
+      );
+
+      const { error: uploadError } = await storage.upload(
+        filePath,
+        fileBuffer,
+        {
+          contentType: "text/html",
+          upsert: false,
+        },
+      );
+
+     if (uploadError) {
+  console.error("[GOOGLE MEET INSTRUCTIONS UPLOAD]", {
+    name: uploadError.name,
+    message: uploadError.message,
+    status: uploadError.status,
+    statusCode: uploadError.statusCode,
+    filePath,
+    fileSize: fileBuffer.length,
+    contentType: "text/html",
+  });
+
+  throw new Error(
+    `Supabase upload failed: ${uploadError.message}`,
+  );
+}
+
+      const {
+        data: signedUrlData,
+        error: signedUrlError,
+      } = await storage.createSignedUrl(
+        filePath,
+        60 * 60 * 24 * 7,
+      );
+
+      if (
+        signedUrlError ||
+        !signedUrlData?.signedUrl
+      ) {
+        console.error(
+          "[GOOGLE MEET INSTRUCTIONS SIGNED URL]",
+          signedUrlError,
+        );
+
+        throw new Error(
+          "Unable to generate the Google Meet instructions link.",
+        );
+      }
+
+      googleMeetInstructionsUrl =
+        signedUrlData.signedUrl;
+    }
+
     let message: StaffEmailMessage;
 
     if (type === "payroll_id_onboarding") {
@@ -652,12 +785,16 @@ onboardingUrl = invitationUrl.toString();
         applicant.first_name,
         applicant.last_name,
       ]
-        .filter((value): value is string => typeof value === "string")
+        .filter(
+          (value): value is string =>
+            typeof value === "string",
+        )
         .map((value) => value.trim())
         .filter(Boolean)
         .join(" ");
 
       const safeName = employeeName || "there";
+
       const subject =
         "Tevuah Reserve – Complete Your Employee Onboarding";
 
@@ -703,44 +840,40 @@ Tevuah Reserve`;
       <p>Welcome to Tevuah Reserve.</p>
       <p>Please use the secure link below to complete your employee onboarding information:</p>
       <table
-  role="presentation"
-  cellspacing="0"
-  cellpadding="0"
-  style="margin:24px 0;"
->
-  <tr>
-    <td
-      align="center"
-      bgcolor="#ffffff"
-      style="
-        background-color:#ffffff;
-        border:1px solid #1a1a1a;
-        border-radius:6px;
-      "
-    >
-      <a
-        href="${escapeHtml(onboardingUrl)}"
-        target="_blank"
-        rel="noopener noreferrer"
-        style="
-          display:inline-block;
-          padding:16px 30px;
-          background-color:#ffffff;
-          color:#111111;
-          font-family:Arial,Helvetica,sans-serif;
-          font-size:15px;
-          font-weight:700;
-          letter-spacing:0.3px;
-          text-decoration:none;
-          line-height:1.5;
-          border-radius:6px;
-        "
+        role="presentation"
+        cellspacing="0"
+        cellpadding="0"
+        style="margin:24px 0;"
       >
-        Open Secure Employee Onboarding
-      </a>
-    </td>
-  </tr>
-</table>
+        <tr>
+          <td
+            align="center"
+            bgcolor="#ffffff"
+            style="background-color:#ffffff;border:1px solid #1a1a1a;border-radius:6px;"
+          >
+            <a
+              href="${escapeHtml(onboardingUrl)}"
+              target="_blank"
+              rel="noopener noreferrer"
+              style="
+                display:inline-block;
+                padding:16px 30px;
+                background-color:#ffffff;
+                color:#111111;
+                font-family:Arial,Helvetica,sans-serif;
+                font-size:15px;
+                font-weight:700;
+                letter-spacing:0.3px;
+                text-decoration:none;
+                line-height:1.5;
+                border-radius:6px;
+              "
+            >
+              Open Secure Employee Onboarding
+            </a>
+          </td>
+        </tr>
+      </table>
       <p>For your security, this invitation is temporary and will expire. After opening the link, you will be asked to verify your email address with a one-time code.</p>
       <p>Kind regards,<br />Human Resources<br />Tevuah Reserve</p>
     </main>
@@ -752,54 +885,49 @@ Tevuah Reserve`;
       message = buildStaffRecruitmentEmail(
         type,
         applicant as StaffEmailApplicant,
+        undefined,
+        googleMeetInstructionsUrl,
       );
     }
 
-    let attachments: {
-      filename: string;
-      content: Buffer;
-      contentType: string;
-    }[] = [];
+if (type === "welcome_onboarding") {
+  if (
+    !applicant.handbook_storage_path ||
+    !applicant.handbook_file_name ||
+    !applicant.handbook_content_type
+  ) {
+    return NextResponse.json(
+      { error: "Upload a handbook before sending onboarding." },
+      { status: 400 },
+    );
+  }
 
-    if (type === "welcome_onboarding") {
-      if (
-        !applicant.handbook_storage_path ||
-        !applicant.handbook_file_name ||
-        !applicant.handbook_content_type
-      ) {
-        return NextResponse.json(
-          { error: "Upload a handbook before sending onboarding." },
-          { status: 400 },
-        );
-      }
+  const { data: handbook, error: handbookError } = await admin.storage
+    .from("staff-handbooks")
+    .download(applicant.handbook_storage_path);
 
-      const { data: handbook, error: handbookError } =
-        await admin.storage
-          .from("staff-handbooks")
-          .download(applicant.handbook_storage_path);
+  if (handbookError || !handbook) {
+    return NextResponse.json(
+      { error: "Unable to retrieve the handbook attachment." },
+      { status: 500 },
+    );
+  }
 
-      if (handbookError || !handbook) {
-        return NextResponse.json(
-          { error: "Unable to retrieve the handbook attachment." },
-          { status: 500 },
-        );
-      }
+  if (handbook.size > 10 * 1024 * 1024) {
+    return NextResponse.json(
+      { error: "Handbook exceeds 10 MB." },
+      { status: 400 },
+    );
+  }
 
-      if (handbook.size > 10 * 1024 * 1024) {
-        return NextResponse.json(
-          { error: "Handbook exceeds 10 MB." },
-          { status: 400 },
-        );
-      }
-
-      attachments = [
-        {
-          filename: applicant.handbook_file_name,
-          content: Buffer.from(await handbook.arrayBuffer()),
-          contentType: applicant.handbook_content_type,
-        },
-      ];
-    }
+  attachments = [
+    {
+      filename: applicant.handbook_file_name,
+      content: Buffer.from(await handbook.arrayBuffer()),
+      contentType: applicant.handbook_content_type,
+    },
+  ];
+}
 
     // Record the attempt before contacting SMTP.
     const { data: log, error: logError } = await admin

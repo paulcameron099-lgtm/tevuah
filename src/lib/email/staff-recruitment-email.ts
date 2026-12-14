@@ -1,5 +1,9 @@
 import "server-only";
-import { getOnboardingUrl } from "@/src/lib/employee/onboarding"
+
+import { getOnboardingUrl } from "@/src/lib/employee/onboarding";
+
+const GOOGLE_MEET_BUTTON_PLACEHOLDER =
+  "{{GOOGLE_MEET_LINK_BUTTON}}";
 
 export type InterviewOption = {
   date: string;
@@ -80,8 +84,7 @@ function displayDate(value: string): string {
 }
 
 function displayTime(value: string): string {
-  const match =
-    /^(\d{2}):(\d{2})(?::00)?$/.exec(value);
+  const match = /^(\d{2}):(\d{2})(?::00)?$/.exec(value);
 
   if (!match) {
     throw new Error("Invalid interview time.");
@@ -139,9 +142,7 @@ function meetingDetails(
   }
 
   if (url.protocol !== "https:") {
-    throw new Error(
-      "The Zoom meeting link must use HTTPS.",
-    );
+    throw new Error("The Zoom meeting link must use HTTPS.");
   }
 
   return [
@@ -155,6 +156,64 @@ function meetingDetails(
     `Meeting Link: ${meeting_url}`,
     `Meeting ID: ${meeting_id}`,
     `Passcode: ${meeting_passcode}`,
+  ].join("\n");
+}
+
+function interviewConfirmationDetails(
+  applicant: StaffEmailApplicant,
+): string {
+  const {
+    interview_date,
+    interview_time,
+    interview_timezone,
+  } = applicant;
+
+  if (
+    !interview_date ||
+    !interview_time ||
+    !interview_timezone
+  ) {
+    throw new Error(
+      "Complete the interview date, time and timezone before sending.",
+    );
+  }
+
+  return [
+    `Date: ${displayDate(interview_date)}`,
+    `Time: ${displayTime(interview_time)} (${validateTimezone(
+      interview_timezone,
+    )})`,
+    "Duration: Approximately 10–15 minutes",
+    "Platform: Google Meet",
+  ].join("\n");
+}
+
+function googleMeetInterviewDetails(
+  applicant: StaffEmailApplicant,
+): string {
+  const {
+    interview_date,
+    interview_time,
+    interview_timezone,
+  } = applicant;
+
+  if (
+    !interview_date ||
+    !interview_time ||
+    !interview_timezone
+  ) {
+    throw new Error(
+      "Complete the interview date, time and timezone before sending.",
+    );
+  }
+
+  return [
+    `Date: ${displayDate(interview_date)}`,
+    `Time: ${displayTime(interview_time)} (${validateTimezone(
+      interview_timezone,
+    )})`,
+    "Duration: Approximately 10–15 minutes",
+    "Platform: Google Meet",
   ].join("\n");
 }
 
@@ -186,20 +245,14 @@ function offerDetails(
     `Department: ${department}`,
   ];
 
-  // Employment Type is optional.
   if (employmentType) {
     lines.push(`Employment Type: ${employmentType}`);
   }
 
-  lines.push(
-    `Working Arrangement: ${workingArrangement}`,
-  );
+  lines.push(`Working Arrangement: ${workingArrangement}`);
 
-  // Start Date is optional.
   if (startDate) {
-    lines.push(
-      `Start Date: ${displayDate(startDate)}`,
-    );
+    lines.push(`Start Date: ${displayDate(startDate)}`);
   }
 
   lines.push(`Compensation: ${compensation}`);
@@ -339,53 +392,107 @@ Tevuah Reserve`;
 }
 
 // All dynamic content is escaped before insertion into HTML.
-function renderBody(text: string): string {
+function renderBody(
+  text: string,
+  googleMeetButton?: string,
+): string {
   const paragraph = (value: string) =>
-    `<p style="margin:0 0 18px;font-size:15px;line-height:1.75;color:#34463e;">${escapeHtml(value).replace(/\n/g, "<br />")}</p>`;
+    `<p style="margin:0 0 18px;font-size:15px;line-height:1.75;color:#34463e;">${escapeHtml(
+      value,
+    ).replace(/\n/g, "<br />")}</p>`;
 
-  return text.split(/\n\s*\n/).map((block) => {
-    const value = block.trim();
-    if (!value) return "";
-    const lines = value.split("\n");
+  return text
+    .split(/\n\s*\n/)
+    .map((block) => {
+      const value = block.trim();
 
-    if (/^(Best|Kind|Warm) regards,/.test(value)) {
-      return `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-top:1px solid #ded9ca;margin-top:24px;"><tr><td style="padding-top:22px;font-size:14px;line-height:1.8;color:#153c30;">${lines.map((line, i) => i === 1 ? `<strong>${escapeHtml(line)}</strong>` : escapeHtml(line)).join("<br />")}</td></tr></table>`;
-    }
+      if (!value) return "";
 
-    if (lines.length === 1 && /^[0-9A-Z][0-9A-Z &–—:.,'-]+$/.test(value)) {
-      return `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:26px 0 14px;"><tr><td style="border-left:3px solid #b49a61;background:#f5f3eb;padding:12px 16px;color:#153c30;font-size:13px;font-weight:bold;letter-spacing:0.7px;">${escapeHtml(value)}</td></tr></table>`;
-    }
+      if (value === GOOGLE_MEET_BUTTON_PLACEHOLDER) {
+        return googleMeetButton ?? "";
+      }
 
-    if (lines.every((line) => /^•\s|^\d+\.\s/.test(line))) {
-      return `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-bottom:20px;">${lines.map((line) => {
-        const match = /^(•|\d+\.)\s+(.*)$/.exec(line);
-        const marker = match?.[1] ?? "•";
-        const item = match?.[2] ?? line;
-        const colon = item.indexOf(":");
-        const content = colon > 0 && colon < 45 ? `<strong>${escapeHtml(item.slice(0, colon + 1))}</strong>${escapeHtml(item.slice(colon + 1))}` : escapeHtml(item);
-        return `<tr><td valign="top" width="25" style="padding:6px 0;color:#967b42;font-weight:bold;">${escapeHtml(marker)}</td><td style="padding:6px 0;font-size:15px;line-height:1.65;color:#34463e;">${content}</td></tr>`;
-      }).join("")}</table>`;
-    }
+      const lines = value.split("\n");
 
-    if (lines.every((line) => /^(Job Title|Department|Employment Type|Working Arrangement|Start Date|Compensation|Date|Time|Duration|Platform|Meeting Link|Meeting ID|Passcode|Option \d+):/.test(line))) {
-      return `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#faf9f5;border:1px solid #e5e0d4;margin-bottom:20px;">${lines.map((line) => {
-        const index = line.indexOf(":");
-        return `<tr><td style="padding:11px 14px;border-bottom:1px solid #e5e0d4;font-size:14px;line-height:1.6;color:#34463e;word-break:break-word;"><strong style="color:#153c30;">${escapeHtml(line.slice(0,index+1))}</strong> ${escapeHtml(line.slice(index+1).trim())}</td></tr>`;
-      }).join("")}</table>`;
-    }
+      if (/^(Best|Kind|Warm) regards,/.test(value)) {
+        return `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-top:1px solid #ded9ca;margin-top:24px;"><tr><td style="padding-top:22px;font-size:14px;line-height:1.8;color:#153c30;">${lines
+          .map((line, index) =>
+            index === 1
+              ? `<strong>${escapeHtml(line)}</strong>`
+              : escapeHtml(line),
+          )
+          .join("<br />")}</td></tr></table>`;
+      }
 
-    if (value.startsWith("Please do not send bank account details")) {
-      return `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-bottom:20px;background:#f8f4e7;"><tr><td style="padding:16px;border-left:3px solid #b49a61;font-size:14px;line-height:1.7;color:#51482f;">${escapeHtml(value)}</td></tr></table>`;
-    }
+      if (
+        lines.length === 1 &&
+        /^[0-9A-Z][0-9A-Z &–—:.,'-]+$/.test(value)
+      ) {
+        return `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:26px 0 14px;"><tr><td style="border-left:3px solid #b49a61;background:#f5f3eb;padding:12px 16px;color:#153c30;font-size:13px;font-weight:bold;letter-spacing:0.7px;">${escapeHtml(
+          value,
+        )}</td></tr></table>`;
+      }
 
-    return paragraph(value);
-  }).join("");
+      if (lines.every((line) => /^•\s|^\d+\.\s/.test(line))) {
+        return `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-bottom:20px;">${lines
+          .map((line) => {
+            const match = /^(•|\d+\.)\s+(.*)$/.exec(line);
+            const marker = match?.[1] ?? "•";
+            const item = match?.[2] ?? line;
+            const colon = item.indexOf(":");
+
+            const content =
+              colon > 0 && colon < 45
+                ? `<strong>${escapeHtml(
+                    item.slice(0, colon + 1),
+                  )}</strong>${escapeHtml(item.slice(colon + 1))}`
+                : escapeHtml(item);
+
+            return `<tr><td valign="top" width="25" style="padding:6px 0;color:#967b42;font-weight:bold;">${escapeHtml(
+              marker,
+            )}</td><td style="padding:6px 0;font-size:15px;line-height:1.65;color:#34463e;">${content}</td></tr>`;
+          })
+          .join("")}</table>`;
+      }
+
+      if (
+        lines.every((line) =>
+          /^(Job Title|Department|Employment Type|Working Arrangement|Start Date|Compensation|Date|Time|Duration|Platform|Meeting Link|Meeting ID|Passcode|Option \d+):/.test(
+            line,
+          ),
+        )
+      ) {
+        return `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#faf9f5;border:1px solid #e5e0d4;margin-bottom:20px;">${lines
+          .map((line) => {
+            const index = line.indexOf(":");
+
+            return `<tr><td style="padding:11px 14px;border-bottom:1px solid #e5e0d4;font-size:14px;line-height:1.6;color:#34463e;word-break:break-word;"><strong style="color:#153c30;">${escapeHtml(
+              line.slice(0, index + 1),
+            )}</strong> ${escapeHtml(
+              line.slice(index + 1).trim(),
+            )}</td></tr>`;
+          })
+          .join("")}</table>`;
+      }
+
+      if (
+        value.startsWith(
+          "Please do not send bank account details",
+        )
+      ) {
+        return `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-bottom:20px;background:#f8f4e7;"><tr><td style="padding:16px;border-left:3px solid #b49a61;font-size:14px;line-height:1.7;color:#51482f;">${escapeHtml(
+          value,
+        )}</td></tr></table>`;
+      }
+
+      return paragraph(value);
+    })
+    .join("");
 }
 
 function buildOnboardingButton(
   onboardingUrl: string,
 ): string {
-
   return `
     <table
       role="presentation"
@@ -396,7 +503,6 @@ function buildOnboardingButton(
     >
       <tr>
         <td align="center">
-
           <table
             role="presentation"
             cellspacing="0"
@@ -440,18 +546,72 @@ function buildOnboardingButton(
             color:#777777;
           ">
             Use your personal onboarding invitation to
-           review and complete your employee information.
+            review and complete your employee information.
           </p>
-
         </td>
       </tr>
     </table>
   `;
 }
 
-function buildHtml(subject: string, text: string, type: StaffEmailType, onboardingUrl?: string): string {
-  const category = type === "welcome_onboarding" || type === "payroll_id_onboarding"
-    ? "EMPLOYEE ONBOARDING" : "RECRUITMENT & HUMAN RESOURCES";
+function buildGoogleMeetButton(
+  instructionsUrl: string,
+): string {
+  return `
+    <table
+      role="presentation"
+      cellspacing="0"
+      cellpadding="0"
+      style="margin:12px 0 24px;"
+    >
+      <tr>
+        <td
+          align="center"
+          bgcolor="#ffffff"
+          style="background-color:#ffffff;border:1px solid #000000;border-radius:4px;"
+        >
+          <a
+            href="${escapeHtml(instructionsUrl)}"
+            target="_blank"
+            rel="noopener noreferrer"
+            style="
+              display:inline-block;
+              padding:14px 28px;
+              color:#000000;
+              background-color:#ffffff;
+              font-family:Arial,Helvetica,sans-serif;
+              font-size:14px;
+              font-weight:600;
+              text-decoration:none;
+              line-height:1.5;
+              border-radius:4px;
+            "
+          >
+            Google Meet Link
+          </a>
+        </td>
+      </tr>
+    </table>
+  `;
+}
+
+function buildHtml(
+  subject: string,
+  text: string,
+  type: StaffEmailType,
+  onboardingUrl?: string,
+  googleMeetInstructionsUrl?: string,
+): string {
+  const category =
+    type === "welcome_onboarding" ||
+    type === "payroll_id_onboarding"
+      ? "EMPLOYEE ONBOARDING"
+      : "RECRUITMENT & HUMAN RESOURCES";
+
+  const googleMeetButton = googleMeetInstructionsUrl
+    ? buildGoogleMeetButton(googleMeetInstructionsUrl)
+    : undefined;
+
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -472,11 +632,16 @@ function buildHtml(subject: string, text: string, type: StaffEmailType, onboardi
 <h1 style="margin:0 0 18px;font-family:Georgia,serif;font-size:27px;font-weight:normal;line-height:1.3;color:#153c30;">${escapeHtml(subject)}</h1>
 <div style="width:48px;height:3px;background:#b49a61;margin-bottom:20px;"></div>
 </td></tr>
-<tr><td style="padding:0 26px 32px;">${renderBody(text)}
+<tr><td style="padding:0 26px 32px;">${renderBody(
+    text,
+    googleMeetButton,
+  )}
 
-${type === "payroll_id_onboarding" && onboardingUrl
-  ? buildOnboardingButton(onboardingUrl)
-  : ""}</td></tr>
+${
+  type === "payroll_id_onboarding" && onboardingUrl
+    ? buildOnboardingButton(onboardingUrl)
+    : ""
+}</td></tr>
 <tr><td bgcolor="#153c30" style="padding:24px;text-align:center;color:#e6e9e2;font-size:12px;line-height:1.7;">
 <strong style="color:#ffffff;">Tevuah Reserve</strong><br />Human Resources &amp; Recruitment<br />Official employee communications
 </td></tr>
@@ -490,6 +655,7 @@ export function buildStaffRecruitmentEmail(
   type: StaffEmailType,
   applicant: StaffEmailApplicant,
   onboardingUrl?: string,
+  googleMeetInstructionsUrl?: string,
 ): StaffEmailMessage {
   const name = [
     applicant.first_name.trim(),
@@ -503,6 +669,16 @@ export function buildStaffRecruitmentEmail(
   if (!name || !position) {
     throw new Error(
       "Applicant name and position are required.",
+    );
+  }
+
+  if (
+    (type === "interview_confirmation" ||
+      type === "interview_reminder") &&
+    !googleMeetInstructionsUrl
+  ) {
+    throw new Error(
+      "The Google Meet instructions link is required for this email.",
     );
   }
 
@@ -531,10 +707,7 @@ Tevuah Reserve`;
     case "interview_invitation": {
       const options = applicant.interview_options;
 
-      if (
-        !Array.isArray(options) ||
-        options.length !== 3
-      ) {
+      if (!Array.isArray(options) || options.length !== 3) {
         throw new Error(
           "Provide exactly three interview schedule options.",
         );
@@ -584,13 +757,17 @@ Tevuah Reserve`;
     }
 
     case "interview_confirmation":
-      subject = "Zoom Interview Confirmation";
+      subject = "Google Meet Interview Confirmation";
 
       text = `${greeting}
 
-Thank you for confirming your availability. Your Zoom interview for the ${position} position has been scheduled as follows:
+Thank you for confirming your availability. Your Google Meet interview for the ${position} position has been scheduled as follows:
 
-${meetingDetails(applicant)}
+${interviewConfirmationDetails(applicant)}
+
+Your Google Meet joining instructions are available below. Please open them using the button to access the link for joining your interview.
+
+${GOOGLE_MEET_BUTTON_PLACEHOLDER}
 
 We kindly ask that you join a few minutes before your scheduled interview time to ensure everything is working properly.
 
@@ -599,27 +776,31 @@ During the interview, we’ll discuss your background, the responsibilities of t
 We look forward to meeting you.
 
 Best regards,
+
 Paul Vincenzo
 Human Resources Manager
 Tevuah Reserve`;
       break;
 
     case "interview_reminder":
-      subject = "Reminder: Zoom Interview";
+      subject = "Google Meet Interview Reminder";
 
       text = `${greeting}
 
-Your Zoom interview for the ${position} position has been scheduled as follows:
+This is a friendly reminder of your scheduled Google Meet interview for the ${position} position.
 
-${meetingDetails(applicant)}
+${googleMeetInterviewDetails(applicant)}
+
+Your Google Meet joining instructions are available below. Please open them using the button to access the link for joining your interview.
+
+${GOOGLE_MEET_BUTTON_PLACEHOLDER}
 
 We kindly ask that you join a few minutes before your scheduled interview time to ensure everything is working properly.
 
-During the interview, we’ll discuss your background, the responsibilities of the position, working arrangements, availability, and any questions you may have.
-
-We look forward to meeting you.
+We look forward to speaking with you.
 
 Best regards,
+
 Paul Vincenzo
 Human Resources Manager
 Tevuah Reserve`;
@@ -633,8 +814,7 @@ Tevuah Reserve`;
         ? `${position} (${employmentType})`
         : position;
 
-      subject =
-        `Employment Offer – ${positionDescription}`;
+      subject = `Employment Offer – ${positionDescription}`;
 
       text = employmentOfferText(
         applicant,
@@ -656,117 +836,17 @@ Tevuah Reserve`;
       break;
 
     case "payroll_id_onboarding":
-  subject = "Employee Onboarding";
+      subject = "Employee Onboarding";
 
-  text = `${greeting}
+      text = `${greeting}
 
 Congratulations once again on joining the Tevuah Reserve team. We are pleased to welcome you and look forward to working with you.
 
 As part of your employment onboarding, please complete your employee information through our secured onboarding page.
 
-
-
 Should you have any questions or require assistance, please contact the company.
 
 Thank you for your cooperation, and welcome once again to Tevuah Reserve.
-
-Kind regards,
-Paul Vincenzo
-Human Resources Manager
-Tevuah Reserve`;
-
-  break;
-  subject = "Employee Onboarding";
-
-  text = `${greeting}
-
-Congratulations once again on joining the Tevuah Reserve team. We are pleased to welcome you and look forward to working with you.
-
-As part of your employment onboarding, we kindly ask that you complete the next stage of your onboarding process through our dedicated employee onboarding page.
-
-1. EMPLOYEE INFORMATION
-
-Please review your registered employee information, including your name, email address and assigned position.
-
-Job Title: ${position}
-
-2. PAYROLL PREFERENCES
-
-Please indicate your preferred method of payment:
-
-• Direct Deposit
-• Check
-• Other
-
-Additional payroll arrangements will be coordinated through the approved company process.
-
-3. COMPANY IDENTIFICATION CARD
-
-The company will coordinate the preparation of your official employee identification card, including your professional photograph and any necessary supporting information.
-
-4. EMPLOYMENT IDENTITY VERIFICATION
-
-Any required identity verification will be completed separately through the approved company process.
-
-5. COMPLETE YOUR ONBOARDING
-
-Please use the onboarding button below to access the employee onboarding page.
-
-Onboarding page: ${onboardingUrl ?? getOnboardingUrl()}
-
-Open the secure invitation link and verify your email address using the six-digit verification code sent to you. You can then complete and submit your onboarding form.
-
-SECURITY NOTICE
-
-Please do not send bank account details, passwords or identity documents by email.
-
-Once your onboarding submission has been received, our team will coordinate the remaining employment arrangements.
-
-Should you have any questions or require assistance, please feel free to contact us.
-
-Thank you for your cooperation, and welcome once again to Tevuah Reserve.
-
-Kind regards,
-Paul Vincenzo
-Human Resources Manager
-Tevuah Reserve`;
-
-  break;
-      subject = "Employee Onboarding";
-      text = `${greeting}
-
-Congratulations once again on joining the Tevuah Reserve team. We’re pleased to welcome you and look forward to working with you.
-
-As part of your onboarding, we’d like to collect a few details to complete your payroll arrangements and prepare your official company identification card.
-
-1. PAYROLL PREFERENCES
-
-Please indicate your preferred method of payment:
-
-• Direct Deposit
-• Check
-• Other: Please specify
-
-Kindly reply with your selection. If you choose direct deposit, we’ll provide instructions for submitting your banking details through a secure channel.
-
-2. COMPANY IDENTIFICATION CARD
-
-To prepare your company ID card, please provide the following:
-
-• Recent Photograph: A clear, passport-style headshot with a plain background and professional appearance.
-• Full Legal Name: Your name as you would like it displayed on your ID card.
-• Job Title: ${position} (please confirm).
-• Emergency Contact (Optional): Full name and phone number of your designated contact, with their permission.
-
-3. SUBMISSION
-
-Please reply directly to this email with your payroll preference and requested identification details. For your photograph and optional emergency contact details, you may request a secure submission channel instead of sending them by email.
-
-Once we receive the information, we’ll proceed with the payroll setup and preparation of your company ID card. Any remaining onboarding instructions will be communicated separately.
-
-If you have any questions or need assistance, please feel free to get in touch.
-
-Thank you for your cooperation, and welcome once again to Tevuah Reserve. We look forward to having you as part of the team.
 
 Kind regards,
 Paul Vincenzo
@@ -780,16 +860,24 @@ Tevuah Reserve`;
       );
   }
 
-const html = buildHtml(
-  subject,
-  text,
-  type,
-  onboardingUrl,
-);
+  const plainText = googleMeetInstructionsUrl
+    ? text.replace(
+        GOOGLE_MEET_BUTTON_PLACEHOLDER,
+        `Google Meet Link: ${googleMeetInstructionsUrl}`,
+      )
+    : text;
+
+  const html = buildHtml(
+    subject,
+    text,
+    type,
+    onboardingUrl,
+    googleMeetInstructionsUrl,
+  );
 
   return {
     subject,
-    text,
+    text: plainText,
     html,
   };
 }
