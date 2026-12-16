@@ -28,6 +28,7 @@ type InterviewOption = {
 type EmailType =
   | "application_received"
   | "interview_invitation"
+  | "google_meet_interview_invitation"
   | "interview_confirmation"
   | "interview_reminder"
   | "employment_offer"
@@ -42,6 +43,11 @@ type Applicant = {
   position_title: string;
   recruitment_status: string;
   interview_options: InterviewOption[];
+  google_meet_interview_options: InterviewOption[];
+  google_meet_interview_date: string | null;
+  google_meet_interview_time: string | null;
+  google_meet_interview_timezone: string | null;
+  google_meet_url: string | null;
   interview_date: string | null;
   interview_time: string | null;
   interview_timezone: string | null;
@@ -103,18 +109,24 @@ const EMAIL_ACTIONS: {
     description: "Send three proposed interview schedules.",
   },
   {
+    type: "google_meet_interview_invitation",
+    title: "Google Meet Interview Invitation",
+    button: "Send Google Meet Interview Invitation",
+    description: "Send three saved Google Meet interview options.",
+  },
+  {
     type: "interview_confirmation",
     title: "Google Meet Interview Confirmation",
     button: "Send Interview Confirmation",
     description:
-      "Confirm the scheduled Google Meet interview and attach the joining instructions.",
+      "Confirm the scheduled Google Meet interview with the direct meeting link.",
   },
   {
     type: "interview_reminder",
     title: "Google Meet Interview Reminder",
     button: "Send Interview Reminder",
     description:
-      "Remind the applicant of their Google Meet interview with the joining instructions attached.",
+      "Remind the applicant of their Google Meet interview with the direct meeting link.",
   },
   {
     type: "employment_offer",
@@ -210,6 +222,7 @@ function PreviewText({
   offerWorkingArrangement,
   offerCompensation,
   handbookName,
+  googleMeetUrl,
 }: {
   type: EmailType;
   applicant: Applicant;
@@ -223,6 +236,7 @@ function PreviewText({
   offerWorkingArrangement: string;
   offerCompensation: string;
   handbookName: string | null;
+  googleMeetUrl: string;
 }) {
   const name = `${applicant.first_name} ${applicant.last_name}`;
   const position = applicant.position_title;
@@ -232,7 +246,7 @@ Time: ${time || "[Time]"} (${timezone || "[Timezone]"})
 Duration: Approximately 10–15 minutes
 Platform: Google Meet
 
-Google Meet joining instructions are attached to this email as an HTML file.`;
+Google Meet Link: ${googleMeetUrl || "[Meeting link]"}`;
 
   let content = "";
 
@@ -252,11 +266,12 @@ Tevuah Reserve`;
       break;
 
     case "interview_invitation":
+    case "google_meet_interview_invitation":
       content = `Dear ${name},
 
 Thank you for your interest in the ${position} position at Tevuah Reserve.
 
-Following our initial review of your application, we’d like to invite you to a virtual interview with our recruitment team via Zoom.
+Following our initial review of your application, we’d like to invite you to a virtual interview with our recruitment team via ${type === "google_meet_interview_invitation" ? "Google Meet" : "Zoom"}.
 
 Please select one of the following available interview schedules:
 
@@ -271,7 +286,7 @@ ${options
   )
   .join("\n")}
 
-Kindly confirm your availability by choosing one of the available time slots, or feel free to suggest an alternative that best fits your schedule. Once your selection is confirmed, we’ll send you the Zoom meeting details.
+Kindly confirm your availability by choosing one of the available time slots, or feel free to suggest an alternative that best fits your schedule. Once your selection is confirmed, we’ll send you the ${type === "google_meet_interview_invitation" ? "Google Meet" : "Zoom"} meeting details.
 
 We look forward to speaking with you and learning more about your background and interest in the position.
 
@@ -405,13 +420,18 @@ export default function StaffApplicantDetails({
     normalizeOptions(applicant.interview_options),
   );
 
+  const [googleOptions, setGoogleOptions] = useState<InterviewOption[]>(
+    normalizeOptions(applicant.google_meet_interview_options),
+  );
+  const [googleMeetUrl, setGoogleMeetUrl] = useState(applicant.google_meet_url ?? "");
+
   // Google Meet interview schedule
-  const [date, setDate] = useState(applicant.interview_date ?? "");
+  const [date, setDate] = useState(applicant.google_meet_interview_date ?? "");
   const [time, setTime] = useState(
-    applicant.interview_time?.slice(0, 5) ?? "",
+    applicant.google_meet_interview_time?.slice(0, 5) ?? "",
   );
   const [timezone, setTimezone] = useState(
-    applicant.interview_timezone ?? "Africa/Lagos",
+    applicant.google_meet_interview_timezone ?? "Africa/Lagos",
   );
 
   // Existing Zoom meeting credentials
@@ -451,10 +471,6 @@ export default function StaffApplicantDetails({
   );
   const [handbookFile, setHandbookFile] = useState<File | null>(null);
 
-  // Google Meet HTML attachment
-  const [interviewHtmlFile, setInterviewHtmlFile] =
-    useState<File | null>(null);
-
   const [offerSaved, setOfferSaved] = useState(
     JSON.stringify({
       start: applicant.offer_start_date ?? "",
@@ -477,10 +493,12 @@ export default function StaffApplicantDetails({
     options: JSON.stringify(
       normalizeOptions(applicant.interview_options),
     ),
+    googleOptions: JSON.stringify(normalizeOptions(applicant.google_meet_interview_options)),
     meeting: JSON.stringify({
-      date: applicant.interview_date ?? "",
-      time: applicant.interview_time?.slice(0, 5) ?? "",
-      timezone: applicant.interview_timezone ?? "Africa/Lagos",
+      url: applicant.google_meet_url ?? "",
+      date: applicant.google_meet_interview_date ?? "",
+      time: applicant.google_meet_interview_time?.slice(0, 5) ?? "",
+      timezone: applicant.google_meet_interview_timezone ?? "Africa/Lagos",
     }),
   });
 
@@ -498,7 +516,11 @@ export default function StaffApplicantDetails({
     );
 
   // Google Meet schedule state
+  const googleOptionsReady = JSON.stringify(googleOptions) === saved.googleOptions &&
+    googleOptions.length === 3 && googleOptions.every(option => option.date && /^([01]\d|2[0-3]):[0-5]\d$/.test(option.time) && option.timezone.trim());
+
   const meetingScheduleValues = {
+    url: googleMeetUrl,
     date,
     time,
     timezone,
@@ -510,8 +532,22 @@ export default function StaffApplicantDetails({
   const validTime = (value: string) =>
     /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
 
+function validGoogleMeetUrl(value: string) {
+  try {
+    const url = new URL(value.trim());
+
+    return (
+      url.protocol === "https:" &&
+      !url.username &&
+      !url.password
+    );
+  } catch {
+    return false;
+  }
+}
+
   const googleMeetReady =
-    !meetingDirty && !!date && validTime(time) && !!timezone;
+    !meetingDirty && !!date && validTime(time) && !!timezone.trim() && validGoogleMeetUrl(googleMeetUrl);
 
   // Employment offer state
   const offerValues = {
@@ -723,8 +759,12 @@ export default function StaffApplicantDetails({
     );
   }
 
+  function updateGoogleOption(index: number, field: keyof InterviewOption, value: string) {
+    setGoogleOptions(previous => previous.map((option, i) => i === index ? { ...option, [field]: value } : option));
+  }
+
   async function saveDetails(
-    section: "options" | "meetingSchedule" | "zoom",
+    section: "options" | "googleOptions" | "meetingSchedule" | "zoom",
   ) {
     if (busy) return;
 
@@ -738,11 +778,14 @@ export default function StaffApplicantDetails({
           ? {
               interviewOptions: options,
             }
+          : section === "googleOptions"
+            ? { googleMeetInterviewOptions: googleOptions }
           : section === "meetingSchedule"
             ? {
-                interviewDate: date || null,
-                interviewTime: time || null,
-                interviewTimezone: timezone || null,
+                googleMeetInterviewDate: date || null,
+                googleMeetInterviewTime: time || null,
+                googleMeetInterviewTimezone: timezone || null,
+                googleMeetUrl: googleMeetUrl || null,
               }
             : {
                 meetingUrl: meetingUrl || null,
@@ -775,6 +818,9 @@ export default function StaffApplicantDetails({
           options: JSON.stringify(options),
         }));
         setSuccess("Interview options saved successfully.");
+      } else if (section === "googleOptions") {
+        setSaved(previous => ({ ...previous, googleOptions: JSON.stringify(googleOptions) }));
+        setSuccess("Google Meet interview options saved.");
       } else if (section === "meetingSchedule") {
         setSaved((previous) => ({
           ...previous,
@@ -802,9 +848,10 @@ export default function StaffApplicantDetails({
 
     if (
       (type === "interview_invitation" && !optionsReady) ||
+      (type === "google_meet_interview_invitation" && !googleOptionsReady) ||
       ((type === "interview_confirmation" ||
         type === "interview_reminder") &&
-        (!googleMeetReady || !interviewHtmlFile)) ||
+        !googleMeetReady) ||
       (type === "employment_offer" && offerDirty) ||
       (type === "welcome_onboarding" &&
         (!handbookName || !offerAccepted || offerDirty)) ||
@@ -833,39 +880,12 @@ export default function StaffApplicantDetails({
     setSuccess(null);
 
     try {
-      const isInterviewEmail =
-        type === "interview_confirmation" ||
-        type === "interview_reminder";
-
-      let requestBody: FormData | string;
-
-      const headers: HeadersInit = {};
-
-      if (isInterviewEmail) {
-        if (!interviewHtmlFile) {
-          throw new Error(
-            "Upload the Google Meet HTML instructions file before sending.",
-          );
-        }
-
-        const formData = new FormData();
-        formData.set("emailType", type);
-        formData.set("file", interviewHtmlFile);
-
-        requestBody = formData;
-      } else {
-        headers["Content-Type"] = "application/json";
-        requestBody = JSON.stringify({
-          emailType: type,
-        });
-      }
-
       const response = await fetch(
         `/api/admin/staff/${applicant.id}`,
         {
           method: "POST",
-          headers,
-          body: requestBody,
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ emailType: type }),
         },
       );
 
@@ -987,7 +1007,7 @@ export default function StaffApplicantDetails({
         <div className="flex items-center gap-3">
           <CalendarDays className="size-6 text-forest-900" />
           <h2 className="font-display text-xl font-semibold text-forest-950">
-            Proposed Interview Schedules
+            Proposed Zoom Interview Schedules
           </h2>
         </div>
 
@@ -1075,6 +1095,99 @@ export default function StaffApplicantDetails({
         </button>
       </section>
 
+      {/* Three proposed Google Meet interview options */}
+      <section className="rounded-2xl border border-forest-900/10 bg-white p-6 shadow-sm sm:p-8">
+        <div className="flex items-center gap-3">
+          <CalendarDays className="size-6 text-forest-900" />
+          <h2 className="font-display text-xl font-semibold text-forest-950">
+            Proposed Google Meet Interview Schedules
+          </h2>
+        </div>
+
+        <p className="mt-2 text-sm text-stone-500">
+          Enter three available interview options. Save them before
+          sending the Google Meet invitation.
+        </p>
+
+        <div className="mt-6 space-y-6">
+          {googleOptions.map((option, index) => (
+            <div
+              key={index}
+              className="rounded-xl border border-forest-900/10 bg-ivory-100/40 p-4"
+            >
+              <h3 className="font-semibold text-forest-950">
+                Option {index + 1}
+              </h3>
+
+              <div className="mt-4 grid gap-4 sm:grid-cols-3">
+                <div>
+                  <label className={labelClass}>Date</label>
+                  <input
+                    type="date"
+                    value={option.date}
+                    onChange={(event) =>
+                      updateGoogleOption(
+                        index,
+                        "date",
+                        event.target.value,
+                      )
+                    }
+                    className={inputClass}
+                  />
+                </div>
+
+                <div>
+                  <label className={labelClass}>Time</label>
+                  <input
+                    type="time"
+                    value={option.time}
+                    onChange={(event) =>
+                      updateGoogleOption(
+                        index,
+                        "time",
+                        event.target.value,
+                      )
+                    }
+                    className={inputClass}
+                  />
+                </div>
+
+                <div>
+                  <label className={labelClass}>Timezone</label>
+                  <input
+                    type="text"
+                    value={option.timezone}
+                    onChange={(event) =>
+                      updateGoogleOption(
+                        index,
+                        "timezone",
+                        event.target.value,
+                      )
+                    }
+                    placeholder="Africa/Lagos"
+                    className={inputClass}
+                  />
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <button
+          type="button"
+          disabled={!!busy}
+          onClick={() => saveDetails("googleOptions")}
+          className="mt-6 inline-flex items-center gap-2 rounded-xl bg-forest-950 px-5 py-3 text-sm font-semibold text-white disabled:opacity-50"
+        >
+          {busy === "googleOptions" ? (
+            <Loader2 className="size-4 animate-spin" />
+          ) : (
+            <Save className="size-4" />
+          )}
+          Save Google Meet Interview Options
+        </button>
+      </section>
+
       {/* Separate Google Meet schedule */}
       <section className="rounded-2xl border border-forest-900/10 bg-white p-6 shadow-sm sm:p-8">
         <div className="flex items-center gap-3">
@@ -1085,8 +1198,8 @@ export default function StaffApplicantDetails({
         </div>
 
         <p className="mt-2 text-sm text-stone-500">
-          Enter and save the confirmed interview date, time and
-          timezone before sending the Google Meet confirmation or
+          Enter and save the confirmed interview date, time, timezone and
+          Google Meet link before sending the Google Meet confirmation or
           reminder.
         </p>
 
@@ -1120,6 +1233,10 @@ export default function StaffApplicantDetails({
               placeholder="Africa/Lagos"
               className={inputClass}
             />
+          </div>
+          <div className="sm:col-span-2">
+            <label className={labelClass}>Google Meet Link</label>
+            <input type="url" value={googleMeetUrl} onChange={event => setGoogleMeetUrl(event.target.value)} placeholder="https://meet.google.com/xxx-xxxx-xxx" className={inputClass} />
           </div>
         </div>
 
@@ -1378,50 +1495,6 @@ export default function StaffApplicantDetails({
         </div>
       </section>
 
-      {/* Google Meet HTML Attachment */}
-      <section className="rounded-2xl border border-forest-900/10 bg-white p-6 shadow-sm sm:p-8">
-        <div className="flex items-center gap-3">
-          <Paperclip className="size-5" />
-          <h2 className="font-display text-xl font-semibold text-forest-950">
-            Google Meet Interview Attachment
-          </h2>
-        </div>
-
-        <p className="mt-2 text-sm text-stone-500">
-          Upload the HTML file containing the clickable Google Meet
-          joining link. This file will be attached to both interview
-          confirmation and reminder emails.
-        </p>
-
-        <div className="mt-4 flex flex-wrap items-center gap-3">
-          <input
-            type="file"
-            accept=".html,text/html"
-            onChange={(event) =>
-              setInterviewHtmlFile(
-                event.target.files?.[0] ?? null,
-              )
-            }
-            className="text-sm"
-          />
-
-          {interviewHtmlFile && (
-            <span className="text-sm text-forest-900">
-              Selected: {interviewHtmlFile.name}
-            </span>
-          )}
-
-          <button
-            type="button"
-            disabled={!interviewHtmlFile || !!busy}
-            onClick={() => setInterviewHtmlFile(null)}
-            className="rounded-xl border border-forest-900/15 px-4 py-2.5 text-sm font-semibold text-forest-900 disabled:opacity-40"
-          >
-            Clear Selection
-          </button>
-        </div>
-      </section>
-
       {/* Recruitment Emails */}
       <section className="rounded-2xl border border-forest-900/10 bg-white p-6 shadow-sm sm:p-8">
         <div className="flex items-center gap-3">
@@ -1441,9 +1514,10 @@ export default function StaffApplicantDetails({
             const isBlocked =
               (action.type === "interview_invitation" &&
                 !optionsReady) ||
+              (action.type === "google_meet_interview_invitation" && !googleOptionsReady) ||
               ((action.type === "interview_confirmation" ||
                 action.type === "interview_reminder") &&
-                (!googleMeetReady || !interviewHtmlFile)) ||
+                !googleMeetReady) ||
               (action.type === "employment_offer" && offerDirty) ||
               (action.type === "welcome_onboarding" &&
                 (!handbookName || !offerAccepted || offerDirty)) ||
@@ -1511,7 +1585,8 @@ export default function StaffApplicantDetails({
                     <PreviewText
                       type={action.type}
                       applicant={applicant}
-                      options={options}
+                      options={action.type === "google_meet_interview_invitation" ? googleOptions : options}
+                      googleMeetUrl={googleMeetUrl}
                       date={date}
                       time={time}
                       timezone={timezone}

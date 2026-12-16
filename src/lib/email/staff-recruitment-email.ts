@@ -1,6 +1,6 @@
 import "server-only";
 
-import { getOnboardingUrl } from "@/src/lib/employee/onboarding";
+
 
 const GOOGLE_MEET_BUTTON_PLACEHOLDER =
   "{{GOOGLE_MEET_LINK_BUTTON}}";
@@ -14,6 +14,7 @@ export type InterviewOption = {
 export type StaffEmailType =
   | "application_received"
   | "interview_invitation"
+  | "google_meet_interview_invitation"
   | "interview_confirmation"
   | "interview_reminder"
   | "employment_offer"
@@ -26,6 +27,11 @@ export type StaffEmailApplicant = {
   position_title: string;
 
   interview_options: InterviewOption[];
+  google_meet_interview_options: InterviewOption[];
+  google_meet_interview_date: string | null;
+  google_meet_interview_time: string | null;
+  google_meet_interview_timezone: string | null;
+  google_meet_url: string | null;
   interview_date: string | null;
   interview_time: string | null;
   interview_timezone: string | null;
@@ -107,111 +113,40 @@ function validateTimezone(value: string): string {
   return value.trim();
 }
 
-function meetingDetails(
-  applicant: StaffEmailApplicant,
-): string {
-  const {
-    interview_date,
-    interview_time,
-    interview_timezone,
-    meeting_url,
-    meeting_id,
-    meeting_passcode,
-  } = applicant;
-
-  if (
-    !interview_date ||
-    !interview_time ||
-    !interview_timezone ||
-    !meeting_url ||
-    !meeting_id ||
-    !meeting_passcode
-  ) {
-    throw new Error(
-      "Complete the interview date, time, timezone " +
-        "and Zoom details before sending.",
-    );
+function validateGoogleMeetUrl(value: string | null): string {
+  if (!value?.trim()) {
+    throw new Error("Save the interview link before sending.");
   }
 
   let url: URL;
 
   try {
-    url = new URL(meeting_url);
+    url = new URL(value.trim());
   } catch {
-    throw new Error("Invalid Zoom meeting link.");
+    throw new Error("Invalid interview link.");
   }
-
-  if (url.protocol !== "https:") {
-    throw new Error("The Zoom meeting link must use HTTPS.");
-  }
-
-  return [
-    `Date: ${displayDate(interview_date)}`,
-    `Time: ${displayTime(interview_time)} (${validateTimezone(
-      interview_timezone,
-    )})`,
-    "Duration: Approximately 10–15 minutes",
-    "Platform: Zoom",
-    "",
-    `Meeting Link: ${meeting_url}`,
-    `Meeting ID: ${meeting_id}`,
-    `Passcode: ${meeting_passcode}`,
-  ].join("\n");
-}
-
-function interviewConfirmationDetails(
-  applicant: StaffEmailApplicant,
-): string {
-  const {
-    interview_date,
-    interview_time,
-    interview_timezone,
-  } = applicant;
 
   if (
-    !interview_date ||
-    !interview_time ||
-    !interview_timezone
+    url.protocol !== "https:" ||
+    url.username ||
+    url.password
   ) {
-    throw new Error(
-      "Complete the interview date, time and timezone before sending.",
-    );
+    throw new Error("Enter a valid HTTPS interview link.");
   }
 
-  return [
-    `Date: ${displayDate(interview_date)}`,
-    `Time: ${displayTime(interview_time)} (${validateTimezone(
-      interview_timezone,
-    )})`,
-    "Duration: Approximately 10–15 minutes",
-    "Platform: Google Meet",
-  ].join("\n");
+  return url.href;
 }
 
-function googleMeetInterviewDetails(
-  applicant: StaffEmailApplicant,
-): string {
-  const {
-    interview_date,
-    interview_time,
-    interview_timezone,
-  } = applicant;
-
-  if (
-    !interview_date ||
-    !interview_time ||
-    !interview_timezone
-  ) {
-    throw new Error(
-      "Complete the interview date, time and timezone before sending.",
-    );
+function googleMeetInterviewDetails(applicant: StaffEmailApplicant): string {
+  const { google_meet_interview_date: date,
+    google_meet_interview_time: time,
+    google_meet_interview_timezone: timezone } = applicant;
+  if (!date || !time || !timezone?.trim()) {
+    throw new Error("Complete the Google Meet interview date, time and timezone before sending.");
   }
-
   return [
-    `Date: ${displayDate(interview_date)}`,
-    `Time: ${displayTime(interview_time)} (${validateTimezone(
-      interview_timezone,
-    )})`,
+    `Date: ${displayDate(date)}`,
+    `Time: ${displayTime(time)} (${validateTimezone(timezone)})`,
     "Duration: Approximately 10–15 minutes",
     "Platform: Google Meet",
   ].join("\n");
@@ -555,7 +490,7 @@ function buildOnboardingButton(
 }
 
 function buildGoogleMeetButton(
-  instructionsUrl: string,
+  meetingUrl: string,
 ): string {
   return `
     <table
@@ -571,7 +506,7 @@ function buildGoogleMeetButton(
           style="background-color:#ffffff;border:1px solid #000000;border-radius:4px;"
         >
           <a
-            href="${escapeHtml(instructionsUrl)}"
+            href="${escapeHtml(meetingUrl)}"
             target="_blank"
             rel="noopener noreferrer"
             style="
@@ -600,7 +535,7 @@ function buildHtml(
   text: string,
   type: StaffEmailType,
   onboardingUrl?: string,
-  googleMeetInstructionsUrl?: string,
+  googleMeetUrl?: string,
 ): string {
   const category =
     type === "welcome_onboarding" ||
@@ -608,8 +543,8 @@ function buildHtml(
       ? "EMPLOYEE ONBOARDING"
       : "RECRUITMENT & HUMAN RESOURCES";
 
-  const googleMeetButton = googleMeetInstructionsUrl
-    ? buildGoogleMeetButton(googleMeetInstructionsUrl)
+  const googleMeetButton = googleMeetUrl
+    ? buildGoogleMeetButton(googleMeetUrl)
     : undefined;
 
   return `<!doctype html>
@@ -655,7 +590,7 @@ export function buildStaffRecruitmentEmail(
   type: StaffEmailType,
   applicant: StaffEmailApplicant,
   onboardingUrl?: string,
-  googleMeetInstructionsUrl?: string,
+
 ): StaffEmailMessage {
   const name = [
     applicant.first_name.trim(),
@@ -672,15 +607,10 @@ export function buildStaffRecruitmentEmail(
     );
   }
 
-  if (
-    (type === "interview_confirmation" ||
-      type === "interview_reminder") &&
-    !googleMeetInstructionsUrl
-  ) {
-    throw new Error(
-      "The Google Meet instructions link is required for this email.",
-    );
-  }
+  const googleMeetUrl =
+    type === "interview_confirmation" || type === "interview_reminder"
+      ? validateGoogleMeetUrl(applicant.google_meet_url)
+      : undefined;
 
   const greeting = `Dear ${name},`;
 
@@ -704,8 +634,11 @@ Recruitment Team
 Tevuah Reserve`;
       break;
 
-    case "interview_invitation": {
-      const options = applicant.interview_options;
+    case "interview_invitation":
+    case "google_meet_interview_invitation": {
+      const platform = type === "google_meet_interview_invitation" ? "Google Meet" : "Zoom";
+      const options = type === "google_meet_interview_invitation"
+        ? applicant.google_meet_interview_options : applicant.interview_options;
 
       if (!Array.isArray(options) || options.length !== 3) {
         throw new Error(
@@ -733,19 +666,19 @@ Tevuah Reserve`;
         },
       );
 
-      subject = "Zoom Interview Invitation";
+      subject = `${platform} Interview Invitation`;
 
       text = `${greeting}
 
 Thank you for your interest in the ${position} position at Tevuah Reserve.
 
-Following our initial review of your application, we’d like to invite you to a virtual interview with our recruitment team via Zoom.
+Following our initial review of your application, we’d like to invite you to a virtual interview with our recruitment team via ${platform}.
 
 Please select one of the following available interview schedules:
 
 ${formattedOptions.join("\n")}
 
-Kindly confirm your availability by choosing one of the available time slots, or feel free to suggest an alternative that best fits your schedule. Once your selection is confirmed, we’ll send you the Zoom meeting details.
+Kindly confirm your availability by choosing one of the available time slots, or feel free to suggest an alternative that best fits your schedule. Once your selection is confirmed, we’ll send you the ${platform} meeting details.
 
 We look forward to speaking with you and learning more about your background and interest in the position.
 
@@ -763,9 +696,9 @@ Tevuah Reserve`;
 
 Thank you for confirming your availability. Your Google Meet interview for the ${position} position has been scheduled as follows:
 
-${interviewConfirmationDetails(applicant)}
+${googleMeetInterviewDetails(applicant)}
 
-Your Google Meet joining instructions are available below. Please open them using the button to access the link for joining your interview.
+Please use the Google Meet Link button below to join your interview directly.
 
 ${GOOGLE_MEET_BUTTON_PLACEHOLDER}
 
@@ -791,7 +724,7 @@ This is a friendly reminder of your scheduled Google Meet interview for the ${po
 
 ${googleMeetInterviewDetails(applicant)}
 
-Your Google Meet joining instructions are available below. Please open them using the button to access the link for joining your interview.
+Please use the Google Meet Link button below to join your interview directly.
 
 ${GOOGLE_MEET_BUTTON_PLACEHOLDER}
 
@@ -860,10 +793,10 @@ Tevuah Reserve`;
       );
   }
 
-  const plainText = googleMeetInstructionsUrl
+  const plainText = googleMeetUrl
     ? text.replace(
         GOOGLE_MEET_BUTTON_PLACEHOLDER,
-        `Google Meet Link: ${googleMeetInstructionsUrl}`,
+        `Google Meet Link: ${googleMeetUrl}`,
       )
     : text;
 
@@ -872,7 +805,7 @@ Tevuah Reserve`;
     text,
     type,
     onboardingUrl,
-    googleMeetInstructionsUrl,
+    googleMeetUrl,
   );
 
   return {

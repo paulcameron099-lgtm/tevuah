@@ -1,4 +1,3 @@
-
 import { NextResponse } from "next/server";
 
 import { getCurrentUser } from "@/src/lib/auth/get-current-user";
@@ -39,6 +38,7 @@ const UUID_PATTERN =
 const EMAIL_TYPES: StaffEmailType[] = [
   "application_received",
   "interview_invitation",
+  "google_meet_interview_invitation",
   "interview_confirmation",
   "interview_reminder",
   "employment_offer",
@@ -49,6 +49,7 @@ const EMAIL_TYPES: StaffEmailType[] = [
 const STATUS_BY_EMAIL: Partial<Record<StaffEmailType, string>> = {
   application_received: "application_acknowledged",
   interview_invitation: "interview_invited",
+  google_meet_interview_invitation: "interview_invited",
   interview_confirmation: "interview_scheduled",
   interview_reminder: "reminder_sent",
 };
@@ -118,6 +119,26 @@ function parseOptions(value: unknown): InterviewOption[] {
 
     return { date, time, timezone };
   });
+}
+
+function validateGoogleMeetUrl(value: string): string {
+  let url: URL;
+
+  try {
+    url = new URL(value.trim());
+  } catch {
+    throw new Error("Invalid interview link.");
+  }
+
+  if (
+    url.protocol !== "https:" ||
+    url.username ||
+    url.password
+  ) {
+    throw new Error("Enter a valid HTTPS interview link.");
+  }
+
+  return url.href;
 }
 
 async function authorize() {
@@ -215,7 +236,17 @@ export async function PATCH(
       );
     }
 
+    if ("googleMeetInterviewOptions" in body) {
+      updates.google_meet_interview_options = parseOptions(
+        body.googleMeetInterviewOptions,
+      );
+    }
+
     const fields = [
+      ["googleMeetInterviewDate", "google_meet_interview_date", 10],
+      ["googleMeetInterviewTime", "google_meet_interview_time", 8],
+      ["googleMeetInterviewTimezone", "google_meet_interview_timezone", 100],
+      ["googleMeetUrl", "google_meet_url", 2000],
       ["interviewDate", "interview_date", 10],
       ["interviewTime", "interview_time", 8],
       ["interviewTimezone", "interview_timezone", 100],
@@ -257,6 +288,18 @@ export async function PATCH(
       !validDate(updates.offer_start_date as string)
     ) {
       throw new Error("Invalid offer start date.");
+    }
+
+    if (updates.google_meet_interview_date &&
+        !validDate(updates.google_meet_interview_date as string)) {
+      throw new Error("Invalid Google Meet interview date.");
+    }
+    if (updates.google_meet_interview_time &&
+        !validTime(updates.google_meet_interview_time as string)) {
+      throw new Error("Invalid Google Meet interview time.");
+    }
+    if (updates.google_meet_url) {
+      updates.google_meet_url = validateGoogleMeetUrl(updates.google_meet_url as string);
     }
 
     if (updates.meeting_url) {
@@ -347,23 +390,8 @@ export async function POST(
       );
     }
 
-  let emailType: unknown;
-  let interviewHtmlFile: File | null = null;
-
-  if (request.headers.get("content-type")?.includes("multipart/form-data")) {
-    const formData = await request.formData();
-
-    emailType = formData.get("emailType");
-
-    const uploadedFile = formData.get("file");
-
-    if (uploadedFile instanceof File) {
-      interviewHtmlFile = uploadedFile;
-    }
-  } else {
     const body = await request.json().catch(() => null);
-    emailType = body?.emailType;
-  }
+    const emailType: unknown = body?.emailType;
 
     if (
       typeof emailType !== "string" ||
@@ -654,123 +682,11 @@ onboardingUrl = invitationUrl.toString();
       );
     }
 
-    // Google Meet instructions are stored in Supabase Storage.
-    // The email will contain a button linking to the hosted HTML file.
-    let googleMeetInstructionsUrl: string | undefined;
-
     let attachments: {
       filename: string;
       content: Buffer;
       contentType: string;
     }[] = [];
-
-    if (
-      type === "interview_confirmation" ||
-      type === "interview_reminder"
-    ) {
-      if (!interviewHtmlFile) {
-        return NextResponse.json(
-          {
-            error:
-              "Upload the Google Meet HTML instructions file before sending.",
-          },
-          { status: 400 },
-        );
-      }
-
-      if (
-        !interviewHtmlFile.name
-          .toLowerCase()
-          .endsWith(".html")
-      ) {
-        return NextResponse.json(
-          {
-            error:
-              "The Google Meet instructions file must be an HTML file.",
-          },
-          { status: 400 },
-        );
-      }
-
-      if (interviewHtmlFile.size === 0) {
-        return NextResponse.json(
-          {
-            error: "The Google Meet HTML file is empty.",
-          },
-          { status: 400 },
-        );
-      }
-
-      if (interviewHtmlFile.size > 10 * 1024 * 1024) {
-        return NextResponse.json(
-          {
-            error:
-              "The Google Meet HTML file exceeds the 10 MB limit.",
-          },
-          { status: 400 },
-        );
-      }
-
-      const storage = admin.storage.from("staff-handbooks");
-
-      const filePath =
-        `interview-instructions/${id}/` +
-        `${Date.now()}-google-meet-instructions.html`;
-
-      const fileBuffer = Buffer.from(
-        await interviewHtmlFile.arrayBuffer(),
-      );
-
-      const { error: uploadError } = await storage.upload(
-        filePath,
-        fileBuffer,
-        {
-          contentType: "text/html",
-          upsert: false,
-        },
-      );
-
-     if (uploadError) {
-  console.error("[GOOGLE MEET INSTRUCTIONS UPLOAD]", {
-    name: uploadError.name,
-    message: uploadError.message,
-    status: uploadError.status,
-    statusCode: uploadError.statusCode,
-    filePath,
-    fileSize: fileBuffer.length,
-    contentType: "text/html",
-  });
-
-  throw new Error(
-    `Supabase upload failed: ${uploadError.message}`,
-  );
-}
-
-      const {
-        data: signedUrlData,
-        error: signedUrlError,
-      } = await storage.createSignedUrl(
-        filePath,
-        60 * 60 * 24 * 7,
-      );
-
-      if (
-        signedUrlError ||
-        !signedUrlData?.signedUrl
-      ) {
-        console.error(
-          "[GOOGLE MEET INSTRUCTIONS SIGNED URL]",
-          signedUrlError,
-        );
-
-        throw new Error(
-          "Unable to generate the Google Meet instructions link.",
-        );
-      }
-
-      googleMeetInstructionsUrl =
-        signedUrlData.signedUrl;
-    }
 
     let message: StaffEmailMessage;
 
@@ -882,12 +798,17 @@ Tevuah Reserve`;
 
       message = { subject, text, html };
     } else {
-      message = buildStaffRecruitmentEmail(
-        type,
-        applicant as StaffEmailApplicant,
-        undefined,
-        googleMeetInstructionsUrl,
-      );
+      try {
+        message = buildStaffRecruitmentEmail(
+          type,
+          applicant as StaffEmailApplicant,
+        );
+      } catch (error) {
+        return NextResponse.json(
+          { error: error instanceof Error ? error.message : "Invalid recruitment email details." },
+          { status: 400 },
+        );
+      }
     }
 
 if (type === "welcome_onboarding") {
