@@ -31,6 +31,8 @@ type EmailType =
   | "google_meet_interview_invitation"
   | "interview_confirmation"
   | "interview_reminder"
+  | "zoom_interview_confirmation"
+  | "zoom_interview_reminder"
   | "employment_offer"
   | "welcome_onboarding"
   | "payroll_id_onboarding";
@@ -129,6 +131,18 @@ const EMAIL_ACTIONS: {
       "Remind the applicant of their Google Meet interview with the direct meeting link.",
   },
   {
+    type: "zoom_interview_confirmation",
+    title: "Zoom Interview Confirmation",
+    button: "Send Zoom Interview Confirmation",
+    description: "Send updated interview arrangements when switching to Zoom.",
+  },
+  {
+    type: "zoom_interview_reminder",
+    title: "Zoom Interview Reminder",
+    button: "Send Zoom Interview Reminder",
+    description: "Send a reminder using the saved Zoom schedule.",
+  },
+  {
     type: "employment_offer",
     title: "Employment Offer",
     button: "Send Employment Offer",
@@ -223,6 +237,7 @@ function PreviewText({
   offerCompensation,
   handbookName,
   googleMeetUrl,
+  zoomValues,
 }: {
   type: EmailType;
   applicant: Applicant;
@@ -237,17 +252,31 @@ function PreviewText({
   offerCompensation: string;
   handbookName: string | null;
   googleMeetUrl: string;
+  zoomValues: {date: string; time: string; timezone: string; url: string; meetingId: string; passcode: string};
 }) {
   const name = `${applicant.first_name} ${applicant.last_name}`;
   const position = applicant.position_title;
 
-  const meeting = `Date: ${date ? formatDate(date) : "[Date]"}
-Time: ${time || "[Time]"} (${timezone || "[Timezone]"})
-Duration: Approximately 10–15 minutes
-Platform: Google Meet
 
-Google Meet Link: ${googleMeetUrl || "[Meeting link]"}`;
 
+  const interviewDate = (value: string, weekday = true) => {
+    const d = new Date(`${value}T12:00:00Z`);
+    return Number.isNaN(d.getTime()) ? "[Date]" : new Intl.DateTimeFormat("en-US", { ...(weekday ? {weekday: "long" as const} : {}), month: "long", day: "numeric", year: "numeric", timeZone: "UTC" }).format(d);
+  };
+  const interviewTime = (value: string) => {
+    const match = /^(\d{2}):(\d{2})/.exec(value);
+    if (!match) return "[Time]";
+    const hour = Number(match[1]);
+    return `${hour % 12 || 12}:${match[2]} ${hour >= 12 ? "PM" : "AM"}`;
+  };
+  const zoomMeeting = `Position: ${position}
+Date: ${interviewDate(zoomValues.date, false)}
+Time: ${interviewTime(zoomValues.time)} ${zoomValues.timezone || "[Timezone]"}
+Platform: Zoom
+
+Meeting Link: ${zoomValues.url || "[Meeting link]"}
+Meeting ID: ${zoomValues.meetingId || "[Meeting ID]"}
+Passcode: ${zoomValues.passcode || "[Passcode]"}`;
   let content = "";
 
   switch (type) {
@@ -299,39 +328,102 @@ Tevuah Reserve`;
     case "interview_confirmation":
       content = `Dear ${name},
 
-Thank you for confirming your availability. Your Google Meet interview for the ${position} position has been scheduled as follows:
+Thank you for confirming your availability.
 
-${meeting}
+We are pleased to confirm your Google Meet interview for the ${position} position at Tevuah Reserve. Please find the interview details below:
 
-We kindly ask that you join a few minutes before your scheduled interview time to ensure everything is working properly.
+Interview Details
+Date: ${interviewDate(date)}
+Time: ${interviewTime(time)} ${timezone || "[Timezone]"}
+Duration: Approximately 10–15 minutes
+Platform: Google Meet
 
-During the interview, we’ll discuss your background, the responsibilities of the position, working arrangements, availability, and any questions you may have.
+Please use the joining link below to access your interview:
+${googleMeetUrl || "[Meeting link]"}
 
-We look forward to meeting you.
+Things to Note:
+• Kindly continue using the same email address through which we initially contacted you throughout the recruitment process.
+• Please use a laptop or desktop computer for the interview if possible.
+• Ensure you have a reliable and stable internet connection throughout the interview.
+• We kindly ask that you join a few minutes before your scheduled interview time to ensure your audio, video, and internet connection are working properly.
+
+During the interview, we will discuss your professional background, the responsibilities of the position, working arrangements, your availability, and any questions you may have.
+
+Please review these requirements and make the necessary preparations ahead of your scheduled interview.
+
+We look forward to meeting you and learning more about your interest in joining Tevuah Reserve.
 
 Best regards,
 Paul Vincenzo
 Human Resources Manager
-Tevuah Reserve`;
+Tevuah Reserve
+Recruitment & Human Resources`;
       break;
-
     case "interview_reminder":
       content = `Dear ${name},
 
-Your Google Meet interview for the ${position} position has been scheduled as follows:
+This is a friendly reminder of your scheduled Google Meet interview for the ${position} position.
 
-${meeting}
+Interview Details
+Date: ${interviewDate(date)}
+Time: ${interviewTime(time)} ${timezone || "[Timezone]"}
+Duration: Approximately 10–15 minutes
+Platform: Google Meet
+
+Please use the joining link below to access your interview:
+${googleMeetUrl || "[Meeting link]"}
 
 We kindly ask that you join a few minutes before your scheduled interview time to ensure everything is working properly.
 
-During the interview, we’ll discuss your background, the responsibilities of the position, working arrangements, availability, and any questions you may have.
-
-We look forward to meeting you.
+We look forward to speaking with you.
 
 Best regards,
 Paul Vincenzo
 Human Resources Manager
-Tevuah Reserve`;
+Tevuah Reserve
+Recruitment & Human Resources`;
+      break;
+    case "zoom_interview_confirmation":
+      content = `Dear ${name},
+
+We understand that you experienced some difficulty joining the Google Meet session. To accommodate this, we will be transitioning the interview to Zoom as an alternative platform.
+
+Please find the updated interview details below:
+
+${zoomMeeting}
+
+Kindly use the updated Zoom details to join the interview.
+
+We look forward to speaking with you.
+
+Best regards,
+Paul Vincenzo
+Human Resources Manager
+Tevuah Reserve
+Recruitment & Human Resources`;
+      break;
+    case "zoom_interview_reminder":
+      content = `Dear ${name},
+
+This is a friendly reminder regarding your upcoming Zoom interview for the ${position} position at Tevuah Reserve.
+
+Please find your scheduled interview details below:
+
+Interview Details
+
+${zoomMeeting}
+
+Kindly use the Zoom meeting details provided above to join your interview.
+
+Please ensure your audio, video and internet connection are working properly before the scheduled interview.
+
+We look forward to speaking with you.
+
+Best regards,
+Paul Vincenzo
+Human Resources Manager
+Tevuah Reserve
+Recruitment & Human Resources`;
       break;
   }
 
@@ -434,6 +526,9 @@ export default function StaffApplicantDetails({
     applicant.google_meet_interview_timezone ?? "Africa/Lagos",
   );
 
+  const [zoomDate, setZoomDate] = useState(applicant.interview_date ?? "");
+  const [zoomTime, setZoomTime] = useState(applicant.interview_time?.slice(0, 5) ?? "");
+  const [zoomTimezone, setZoomTimezone] = useState(applicant.interview_timezone ?? "Africa/Lagos");
   // Existing Zoom meeting credentials
   const [meetingUrl, setMeetingUrl] = useState(
     applicant.meeting_url ?? "",
@@ -494,6 +589,7 @@ export default function StaffApplicantDetails({
       normalizeOptions(applicant.interview_options),
     ),
     googleOptions: JSON.stringify(normalizeOptions(applicant.google_meet_interview_options)),
+    zoom: JSON.stringify({date: applicant.interview_date ?? "", time: applicant.interview_time?.slice(0, 5) ?? "", timezone: applicant.interview_timezone ?? "Africa/Lagos", url: applicant.meeting_url ?? "", meetingId: applicant.meeting_id ?? "", passcode: applicant.meeting_passcode ?? ""}),
     meeting: JSON.stringify({
       url: applicant.google_meet_url ?? "",
       date: applicant.google_meet_interview_date ?? "",
@@ -548,6 +644,51 @@ function validGoogleMeetUrl(value: string) {
 
   const googleMeetReady =
     !meetingDirty && !!date && validTime(time) && !!timezone.trim() && validGoogleMeetUrl(googleMeetUrl);
+
+const zoomValues = {
+  date: zoomDate,
+  time: zoomTime,
+  timezone: zoomTimezone,
+  url: meetingUrl,
+  meetingId,
+  passcode,
+};
+
+const zoomDirty =
+  JSON.stringify(zoomValues) !== saved.zoom;
+
+function validZoomUrl(value: string) {
+  try {
+    const url = new URL(value.trim());
+
+    return (
+      url.protocol === "https:" &&
+      !url.username &&
+      !url.password &&
+      ["zoom.us", "zoom.com"].some(
+        (host) =>
+          url.hostname === host ||
+          url.hostname.endsWith(`.${host}`)
+      )
+    );
+  } catch {
+    return false;
+  }
+}
+
+const zoomChecks = {
+  saved: !zoomDirty,
+  date: !!zoomDate,
+  time: validTime(zoomTime),
+  timezone: !!zoomTimezone.trim(),
+  link: validZoomUrl(meetingUrl),
+  meetingId: !!meetingId.trim(),
+  passcode: !!passcode.trim(),
+};
+
+const zoomReady = Object.values(zoomChecks).every(Boolean);
+
+console.log("Zoom validation:", zoomChecks);
 
   // Employment offer state
   const offerValues = {
@@ -788,6 +929,9 @@ function validGoogleMeetUrl(value: string) {
                 googleMeetUrl: googleMeetUrl || null,
               }
             : {
+                interviewDate: zoomDate || null,
+                interviewTime: zoomTime || null,
+                interviewTimezone: zoomTimezone || null,
                 meetingUrl: meetingUrl || null,
                 meetingId: meetingId || null,
                 meetingPasscode: passcode || null,
@@ -828,6 +972,7 @@ function validGoogleMeetUrl(value: string) {
         }));
         setSuccess("Google Meet interview schedule saved.");
       } else {
+        setSaved(previous => ({ ...previous, zoom: JSON.stringify(zoomValues) }));
         setSuccess("Zoom meeting details saved.");
       }
 
@@ -852,6 +997,7 @@ function validGoogleMeetUrl(value: string) {
       ((type === "interview_confirmation" ||
         type === "interview_reminder") &&
         !googleMeetReady) ||
+      ((type === "zoom_interview_confirmation" || type === "zoom_interview_reminder") && !zoomReady) ||
       (type === "employment_offer" && offerDirty) ||
       (type === "welcome_onboarding" &&
         (!handbookName || !offerAccepted || offerDirty)) ||
@@ -1265,11 +1411,22 @@ function validGoogleMeetUrl(value: string) {
         </div>
 
         <p className="mt-2 text-sm text-stone-500">
-          Keep your Zoom meeting credentials here for the existing
-          Zoom interview invitation workflow.
+          Save the updated Zoom schedule and meeting details before sending a confirmation or reminder.
         </p>
 
         <div className="mt-6 grid gap-5 sm:grid-cols-2">
+          <div>
+            <label className={labelClass}>Interview Date</label>
+            <input type="date" value={zoomDate} onChange={event => setZoomDate(event.target.value)} className={inputClass} />
+          </div>
+          <div>
+            <label className={labelClass}>Interview Time</label>
+            <input type="time" value={zoomTime} onChange={event => setZoomTime(event.target.value)} className={inputClass} />
+          </div>
+          <div>
+            <label className={labelClass}>Timezone</label>
+            <input type="text" value={zoomTimezone} onChange={event => setZoomTimezone(event.target.value)} className={inputClass} />
+          </div>
           <div>
             <label className={labelClass}>Zoom Meeting ID</label>
             <input
@@ -1518,6 +1675,7 @@ function validGoogleMeetUrl(value: string) {
               ((action.type === "interview_confirmation" ||
                 action.type === "interview_reminder") &&
                 !googleMeetReady) ||
+              ((action.type === "zoom_interview_confirmation" || action.type === "zoom_interview_reminder") && !zoomReady) ||
               (action.type === "employment_offer" && offerDirty) ||
               (action.type === "welcome_onboarding" &&
                 (!handbookName || !offerAccepted || offerDirty)) ||
@@ -1569,17 +1727,33 @@ function validGoogleMeetUrl(value: string) {
                   </button>
                 </div>
 
-                {isBlocked && (
-                  <p className="mt-3 text-xs text-amber-700">
-                    Complete and save the required details to enable
-                    sending.
-                  </p>
-                )}
+               {isBlocked && (
+                <p className="mt-3 text-xs text-amber-700">
+                  {action.type === "zoom_interview_confirmation" ||
+                  action.type === "zoom_interview_reminder"
+                    ? zoomDirty
+                      ? "Save your Zoom meeting details first."
+                      : !zoomDate
+                        ? "Enter the Zoom interview date."
+                        : !validTime(zoomTime)
+                          ? "Enter a valid Zoom interview time."
+                          : !zoomTimezone.trim()
+                            ? "Enter the interview timezone."
+                            : !validZoomUrl(meetingUrl)
+                              ? "Enter a valid official Zoom meeting link."
+                              : !meetingId.trim()
+                                ? "Enter the Zoom meeting ID."
+                                : !passcode.trim()
+                                  ? "Enter the Zoom meeting passcode."
+                                  : "Check your Zoom meeting details."
+                    : "Complete and save the required details to enable sending."}
+                </p>
+              )}
 
                 {preview === action.type && (
                   <div className="mt-5 rounded-xl bg-ivory-100 p-5">
                     <p className="mb-4 text-sm font-semibold text-forest-950">
-                      Subject: {action.title}
+                      Subject: {action.type === "zoom_interview_confirmation" ? "Updated Interview Arrangements" : action.type === "zoom_interview_reminder" ? `Zoom Interview Reminder – ${applicant.position_title}` : action.type === "interview_confirmation" ? `Interview Confirmation – ${applicant.position_title}` : action.type === "interview_reminder" ? `Google Meet Interview Reminder – ${applicant.position_title}` : action.title}
                     </p>
 
                     <PreviewText
@@ -1587,6 +1761,7 @@ function validGoogleMeetUrl(value: string) {
                       applicant={applicant}
                       options={action.type === "google_meet_interview_invitation" ? googleOptions : options}
                       googleMeetUrl={googleMeetUrl}
+                      zoomValues={zoomValues}
                       date={date}
                       time={time}
                       timezone={timezone}

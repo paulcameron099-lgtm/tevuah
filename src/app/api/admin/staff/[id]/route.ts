@@ -41,17 +41,23 @@ const EMAIL_TYPES: StaffEmailType[] = [
   "google_meet_interview_invitation",
   "interview_confirmation",
   "interview_reminder",
+  "zoom_interview_confirmation",
+  "zoom_interview_reminder",
   "employment_offer",
   "welcome_onboarding",
   "payroll_id_onboarding",
 ];
 
-const STATUS_BY_EMAIL: Partial<Record<StaffEmailType, string>> = {
+const STATUS_BY_EMAIL: Partial<
+  Record<StaffEmailType, string>
+> = {
   application_received: "application_acknowledged",
   interview_invitation: "interview_invited",
   google_meet_interview_invitation: "interview_invited",
   interview_confirmation: "interview_scheduled",
   interview_reminder: "reminder_sent",
+  zoom_interview_confirmation: "interview_scheduled",
+  zoom_interview_reminder: "reminder_sent",
 };
 
 function stringValue(value: unknown, maxLength: number) {
