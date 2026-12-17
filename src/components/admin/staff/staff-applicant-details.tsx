@@ -385,11 +385,9 @@ During the interview, we will discuss your professional background, the responsi
 
 Please review these requirements and make the necessary preparations ahead of your scheduled interview.
 
-We look forward to meeting you and learning more about your interest in joining Tevuah Reserve.
-
 We kindly ask that you join a few minutes before your scheduled interview time to ensure everything is working properly.
 
-We look forward to speaking with you.
+We look forward to meeting you and learning more about your interest in joining Tevuah Reserve.
 
 Best regards,
 Paul Vincenzo

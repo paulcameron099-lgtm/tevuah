@@ -858,18 +858,18 @@ INTERVIEW DETAILS
 
 ${googleMeetInterviewDetails(applicant)}
 
-Please use the joining link below to access your interview:
+Please use the Google Meet joining link below to access your interview:
 
 ${GOOGLE_MEET_BUTTON_PLACEHOLDER}
 
-THINGS TO NOTE:
-
+Things to Note:
 • Kindly continue using the same email address through which we initially contacted you throughout the recruitment process.
-• Please use a laptop or desktop computer for the interview if possible.
+• For excellence during this assessment, please use a laptop or desktop computer ONLY. Mobile devices should not be used for the interview.
 • Ensure you have a reliable and stable internet connection throughout the interview.
 • We kindly ask that you join a few minutes before your scheduled interview time to ensure your audio, video, and internet connection are working properly.
 
 During the interview, we will discuss your professional background, the responsibilities of the position, working arrangements, your availability, and any questions you may have.
+
 
 Please review these requirements and make the necessary preparations ahead of your scheduled interview.
 
@@ -894,13 +894,25 @@ INTERVIEW DETAILS
 
 ${googleMeetInterviewDetails(applicant)}
 
-Please use the joining link below to access your interview:
+Please use the Google Meet joining link below to access your interview:
 
 ${GOOGLE_MEET_BUTTON_PLACEHOLDER}
 
+Things to Note:
+• Kindly continue using the same email address through which we initially contacted you throughout the recruitment process.
+• For excellence during this assessment, please use a laptop or desktop computer ONLY. Mobile devices should not be used for the interview.
+• Ensure you have a reliable and stable internet connection throughout the interview.
+• We kindly ask that you join a few minutes before your scheduled interview time to ensure your audio, video, and internet connection are working properly.
+
+During the interview, we will discuss your professional background, the responsibilities of the position, working arrangements, your availability, and any questions you may have.
+
+
+Please review these requirements and make the necessary preparations ahead of your scheduled interview.
+
 We kindly ask that you join a few minutes before your scheduled interview time to ensure everything is working properly.
 
-We look forward to speaking with you.
+We look forward to meeting you and learning more about your interest in joining Tevuah Reserve.
+
 
 Best regards,
 Paul Vincenzo
